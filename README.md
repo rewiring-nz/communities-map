@@ -1,0 +1,207 @@
+# NZ Community Groups Map
+
+A satellite-style MapLibre GL map for community groups across New Zealand.
+Clicking a group's marker opens a popup with its name, region, a short
+description, logo, contact info, and links to the group's page and
+socials. No API keys required — the basemap uses free Esri World
+Imagery tiles.
+
+**Why `.cgm-marker` has no styling of its own — read this before touching
+marker CSS.** Markers were badly mispositioned in production (correct
+data, correct code, but scattered off the coastline, worse at lower zoom)
+for a genuinely obscure reason: MapLibre's own stylesheet sets
+`.maplibregl-marker { position: absolute }` on the element passed to
+`new Marker({element})` — it adds that class itself. Our CSS also
+targeted `.cgm-marker` (same element) with `position: relative`, so it
+could anchor the name label. Same specificity, and ours loaded later in
+the cascade, so **ours silently won**, without either of us intending a
+conflict. That turned the marker into a normal in-flow block box, which
+defaults to stretching to the full width of its container (the whole
+map) — confirmed directly: `getBoundingClientRect()` on a live marker
+showed `width: 650` (the map's width) instead of `28` (the pin's own
+width). MapLibre's `translate(-50%, ...)` centering math, computed
+against that wrong width, threw every marker roughly a quarter of the
+map's width off to one side.
+
+Fix: `.cgm-marker` (the element MapLibre owns) now carries **zero** CSS
+of ours — no `position`, no `transform`, nothing. All real styling (pin
+look, hover scale, the label, cursor) lives on a child, `.cgm-marker__inner`,
+which MapLibre never touches. Keep it that way — anything added back onto
+`.cgm-marker` itself risks silently colliding with MapLibre's own rules
+again, in a way that's easy to miss in review since both the CSS and the
+marker data are individually "correct."
+
+(MapLibre GL JS is pinned to `@5` rather than `@4.7.1` in both `index.html`
+and `webflow-embed.html` — no known reason to downgrade, but this wasn't
+actually a version-specific bug; it reproduces on `@4.7.1` too.)
+
+## Files
+
+- `map.js` / `map.css` — the map logic and styling, split out for local dev.
+- `index.html` — standalone preview with placeholder sample data. Open this
+  to test locally, or view it live at the GitHub Pages URL below.
+- `webflow-embed.html` — the same logic/styles inlined into one block,
+  ready to paste into a Webflow Embed element.
+
+## How data flows from Webflow
+
+The map does **not** call the Webflow API. Instead it reads a hidden
+Collection List that's already rendered on the same page:
+
+1. Webflow renders your CMS collection into the page HTML (as it always
+   does for a Collection List).
+2. That list is set to "Hide" in the Designer, so visitors never see it —
+   it's just data sitting in the DOM.
+3. The map's script queries that hidden list on page load, turns each item
+   into a marker, and builds the popup content from its fields.
+
+This means: no API token to protect, nothing to host, and the map updates
+automatically whenever the Webflow page is republished. The tradeoff is
+that data only refreshes on republish, not live — fine for a directory of
+community groups that doesn't change minute to minute.
+
+**Important:** the map's `<script>` and the hidden Collection List must be
+on the *same* Webflow page. The map can't read CMS data through an iframe
+pointing at a different site (cross-origin), so this only works when the
+whole thing lives inside Webflow's own page as native Embed/Collection List
+elements.
+
+## Webflow setup
+
+### 1. CMS collection fields
+
+This is built against your actual **Communities** collection
+(`rewiring.nz/communities`). Status as of the current live hidden list:
+Lat/Long, Name, Region, Description, and both Links are already bound and
+working for all published items ✅. Still to add: the Group Logo image,
+Facebook, and contact info.
+
+**The Image field needs a different technique.** Webflow's Custom
+Attributes panel only accepts scalar fields (text/link/number) — an Image
+field is an asset object, so it can't be bound to a `data-*` attribute.
+Instead, bind it the normal way an Image element gets bound (element's
+image source, via the CMS field picker), just inside the hidden item:
+
+| Element | Bind to CMS field | Notes |
+|---|---|---|
+| `<img>` with class `group-logo-img` | Group Logo | 64×64 thumbnail next to the name |
+
+(There's no popup banner image anymore — it was removed by design for a
+cleaner look, so the `Custom background image` field isn't used here.)
+
+Everything else is a Custom Attribute on the Collection Item itself:
+
+| Attribute | Bind to CMS field | Notes |
+|---|---|---|
+| `data-title` | Group Title | Popup heading (e.g. "Electrify Grey Lynn") — takes priority over `data-name` if both are present |
+| `data-name` | Name | Already bound live; used as a fallback heading if `data-title` is empty |
+| `data-region` | Group Location | Small caps label under the name |
+| `data-description` | Group Subtitle | Popup body (short — avoid binding the long "Group Information" rich text field here) |
+| `data-lat` | Lat | Marker position |
+| `data-lng` | Long | Marker position |
+| `data-link` | Link 1 URL | First link button |
+| `data-link-label` | Link 1 Name | Label for that button (e.g. "Website", "Facebook") |
+| `data-link2` | Link 2 Url | Second link button (optional) |
+| `data-link2-label` | Link 2 Name | Label for that button |
+| `data-facebook` | Facebook Page URL | Adds a "Facebook" link button |
+| `data-contact` | Primary Contact | Shown as a small contact line in the popup |
+| `data-email` | Key Contact Email Address | Rendered as a `mailto:` link next to the contact name — this exposes the email publicly, so drop this row if that's not wanted |
+| `data-slug` | Slug | Builds a "View community page →" link to `itemBasePath + slug` |
+
+Fields intentionally left out for now (easy to add later the same way):
+`Group Information` (long rich text — better as a "read more" on the item
+page than crammed into a popup), `Gallery`, `Show Events?`, `Code`,
+`Feature on Regional Report`.
+
+### 2. Add the hidden Collection List
+
+On the page with the map (already done on `rewiring.nz/communities` for
+most scalar fields — this just adds `data-title`, the logo image, and the
+remaining attributes to the existing hidden list):
+
+1. Collection List bound to the Communities collection, with the
+   Collection Item set to **Hide** and given the class `group-item`.
+   (No wrapper ID is required — the script matches on `.group-item`
+   directly.)
+2. On that Collection Item, open **Element Settings → Custom Attributes**
+   and add/complete the attributes from the table above, binding each
+   value to the matching CMS field (click the CMS icon next to the value
+   field).
+3. Inside the Collection Item, add an **Image** element (it can stay
+   tiny/invisible — the item itself is already hidden), class
+   `group-logo-img`, image source bound to Group Logo.
+
+**Why not a Custom Code Embed inside the list item instead?** Webflow's
+Embed element renders whatever code you type verbatim — it has no
+merge-tag mechanism (`{{Field}}`) to substitute CMS values into custom
+code. CMS binding only works through the Designer's visual panels (text
+content, image source, link href, and Custom Attributes on standard
+elements). The good news: you don't need per-item code anyway. A
+Collection List has one template, bound **once**, that Webflow
+automatically re-stamps for every item (current and future) at publish
+time — so steps 2–3 above are a one-time setup, not something you repeat
+per group.
+
+The end result should match the structure in `index.html`:
+
+```html
+<div id="cms-groups-data" style="display:none">
+  <div class="group-item"
+       data-title="..."
+       data-name="..."
+       data-region="..."
+       data-description="..."
+       data-lat="..."
+       data-lng="..."
+       data-link="..."
+       data-link-label="..."
+       data-link2="..."
+       data-link2-label="..."
+       data-facebook="..."
+       data-contact="..."
+       data-email="..."
+       data-slug="...">
+    <img class="group-logo-img" src="...">
+  </div>
+  <!-- one per CMS item, repeated automatically by the Collection List -->
+</div>
+```
+
+### 3. Add the map
+
+1. Add an **Embed** element anywhere else on the same page (below the
+   hidden list works well).
+2. Paste the full contents of `webflow-embed.html` into it.
+3. Publish the page.
+
+### 4. Customize
+
+- **Marker color / popup styling** — edit the `<style>` block in
+  `webflow-embed.html` (`.cgm-marker`, `.cgm-popup*` classes).
+- **Item page link** — edit `itemBasePath` at the bottom of the script to
+  match your real Collection Page URL (e.g. `/communities/`), or set it to
+  `""` to hide the "View community page" link.
+- **Initial center/zoom** — edit `NZ_CENTER` and `zoom` in the script. By
+  default the map auto-fits to whatever markers are present, so this only
+  matters before data loads or with a single marker.
+- **Map height** — edit `.cgm-map { height: ... }`.
+- **Basemap** — currently Esri World Imagery (satellite) with an Esri
+  reference-labels overlay. Swap the `tiles` URLs in the `satellite`/
+  `labels` sources for a different provider (e.g. MapTiler, which needs a
+  free API key) if you want different imagery or higher zoom levels in
+  remote areas.
+
+## Local preview
+
+```bash
+cd communities-map
+python3 -m http.server 8000
+```
+
+Then open `http://localhost:8000/`.
+
+## Hosting
+
+This repo is published via GitHub Pages, auto-deploying on every push to
+`main` — no build step. Live at:
+https://rewiring-nz.github.io/communities-map/

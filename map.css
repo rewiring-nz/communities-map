@@ -1,0 +1,223 @@
+/* NZ Community Groups Map — styles
+   Marker pin + popup theming. Safe to inline into a Webflow Embed. */
+
+.cgm-map {
+  width: 100%;
+  height: 70vh;
+}
+
+/* Rounded corners live on the canvas itself, not on .cgm-map — clipping
+   the whole map container would also clip popups whenever they open near
+   an edge, hiding them instead of letting them spill outside the map. */
+.cgm-map .maplibregl-canvas {
+  border-radius: 12px;
+}
+
+/* .cgm-marker is the element MapLibre owns and positions — it must carry
+   NONE of our own CSS, not even `position`. MapLibre's own stylesheet
+   sets `.maplibregl-marker { position: absolute }` on this same element
+   (via a class it adds); a `position` rule of ours on the same selector
+   would win or lose depending on cascade order rather than intent, and
+   if it wins, the marker stops being absolutely positioned, gets treated
+   as a normal in-flow block box that stretches to the map's full width,
+   and MapLibre's `translate(-50%, ...)` centering math — computed
+   against that wrong width — throws the marker far off to one side.
+   MapLibre also writes `transform` directly onto this element on every
+   frame while panning/dragging, so it must stay transform-free too, or
+   markers lag/detach during drags. All real styling — look, hover
+   scale, cursor, the label — lives on the inner .cgm-marker__inner. */
+.cgm-marker__inner {
+  position: relative;
+  cursor: pointer;
+  line-height: 0;
+}
+
+.cgm-marker__pin {
+  display: block;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  transform-origin: 50% 100%;
+  transition: transform 0.15s ease;
+}
+
+.cgm-marker__inner:hover .cgm-marker__pin {
+  transform: scale(1.15);
+}
+
+/* Positioned relative to .cgm-marker__inner. Visibility is toggled by
+   the label-collision logic in map.js; kept as visibility rather than
+   display so getBoundingClientRect() stays accurate while hidden. */
+.cgm-marker__label {
+  position: absolute;
+  top: 14px;
+  left: 32px;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(13, 20, 20, 0.62);
+  padding: 2px 6px;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.maplibregl-popup-content {
+  border-radius: 10px;
+  padding: 0;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+.cgm-popup {
+  padding: 14px 16px 16px;
+  width: 260px;
+}
+
+.cgm-popup__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.cgm-popup__logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  object-fit: contain;
+  padding: 4px;
+  background: #ffc93c;
+  border: 1px solid #33484a;
+  flex-shrink: 0;
+}
+
+.cgm-popup__region {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #1f7a5c;
+}
+
+.cgm-popup__title {
+  margin: 0 0 2px;
+  font-size: 16px;
+  color: #33484a;
+}
+
+.cgm-popup__description {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #4a5a5c;
+}
+
+.cgm-popup__contact {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #4a5a5c;
+}
+
+.cgm-popup__contact a {
+  color: #1f7a5c;
+}
+
+.cgm-popup__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.cgm-popup__link {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1f7a5c;
+  text-decoration: none;
+}
+
+.cgm-popup__link:hover {
+  text-decoration: underline;
+}
+
+.cgm-popup__link--secondary {
+  color: #4a5a5c;
+  font-weight: 500;
+}
+
+.cgm-search {
+  position: relative;
+  margin: 10px 0 0 10px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.cgm-search__input {
+  width: 180px;
+  font-size: 13px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 4px;
+  background: rgba(13, 20, 20, 0.55);
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  outline: none;
+}
+
+.cgm-search__input::placeholder {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.cgm-search__input:focus {
+  background: rgba(13, 20, 20, 0.75);
+  box-shadow: 0 0 0 2px #1f7a5c;
+}
+
+.cgm-search__results {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 220px;
+  max-height: 260px;
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.cgm-search__result {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  border-bottom: 1px solid #eee;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+}
+
+.cgm-search__result:last-child {
+  border-bottom: none;
+}
+
+.cgm-search__result:hover,
+.cgm-search__result:focus {
+  background: #f4faf7;
+}
+
+.cgm-search__result-name {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #33484a;
+}
+
+.cgm-search__result-region {
+  display: block;
+  font-size: 11px;
+  color: #7c8b8d;
+}

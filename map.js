@@ -1,0 +1,443 @@
+/* NZ Community Groups Map — MapLibre GL init
+   Reads group data from a hidden Webflow CMS Collection List already
+   rendered into the DOM (see README.md), then plots markers with
+   click-to-open popups linking to each group. Safe to inline into a
+   Webflow Embed alongside map.css. */
+
+(function () {
+  var NZ_CENTER = [172.8, -41.3];
+
+  function readGroupsFromDOM(listSelector) {
+    var items = document.querySelectorAll(listSelector);
+    var features = [];
+    items.forEach(function (el) {
+      var lat = parseFloat(el.dataset.lat);
+      var lng = parseFloat(el.dataset.lng);
+      if (Number.isNaN(lat) || Number.isNaN(lng)) return;
+
+      // Image fields can't be bound to a custom attribute in Webflow, so
+      // the logo comes from a real <img> element inside the item instead
+      // (see README.md).
+      var logoEl = el.querySelector(".group-logo-img");
+      var image = logoEl ? logoEl.getAttribute("src") || "" : "";
+
+      features.push({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [lng, lat] },
+        properties: {
+          name: el.dataset.title || el.dataset.name || "Community Group",
+          region: el.dataset.region || "",
+          description: el.dataset.description || "",
+          image: image,
+          contact: el.dataset.contact || "",
+          email: el.dataset.email || "",
+          link: el.dataset.link || "",
+          linkLabel: el.dataset.linkLabel || "Website",
+          link2: el.dataset.link2 || "",
+          link2Label: el.dataset.link2Label || "More",
+          facebook: el.dataset.facebook || "",
+          slug: el.dataset.slug || ""
+        }
+      });
+    });
+    return { type: "FeatureCollection", features: features };
+  }
+
+  function escapeHTML(str) {
+    var div = document.createElement("div");
+    div.textContent = str == null ? "" : String(str);
+    return div.innerHTML;
+  }
+
+  // Strips macrons/diacritics so a plain-ASCII search ("wanaka") still
+  // matches names that use them ("Wānaka") — common in NZ place names.
+  // Built from char codes (rather than a literal regex) so the combining
+  // marks stay unambiguous regardless of how this file's encoding is
+  // handled when pasted elsewhere (e.g. into Webflow's code editor).
+  var DIACRITIC_MARKS = new RegExp(
+    "[" + String.fromCharCode(0x0300) + "-" + String.fromCharCode(0x036f) + "]",
+    "g"
+  );
+
+  function normalizeText(str) {
+    return (str || "")
+      .normalize("NFD")
+      .replace(DIACRITIC_MARKS, "")
+      .toLowerCase();
+  }
+
+  function popupHTML(props, itemBasePath) {
+    var logo = props.image
+      ? '<img class="cgm-popup__logo" src="' + escapeHTML(props.image) + '" alt="">'
+      : "";
+    var region = props.region
+      ? '<span class="cgm-popup__region">' + escapeHTML(props.region) + "</span>"
+      : "";
+    var description = props.description
+      ? '<p class="cgm-popup__description">' + escapeHTML(props.description) + "</p>"
+      : "";
+
+    var contactLine = "";
+    if (props.contact || props.email) {
+      var contactName = props.contact ? escapeHTML(props.contact) : "";
+      var contactEmail = props.email
+        ? '<a href="mailto:' + escapeHTML(props.email) + '">' + escapeHTML(props.email) + "</a>"
+        : "";
+      contactLine =
+        '<p class="cgm-popup__contact">' +
+        [contactName, contactEmail].filter(Boolean).join(" · ") +
+        "</p>";
+    }
+
+    var links = "";
+    if (props.link) {
+      links +=
+        '<a class="cgm-popup__link" href="' + escapeHTML(props.link) +
+        '" target="_blank" rel="noopener noreferrer">' + escapeHTML(props.linkLabel) + "</a>";
+    }
+    if (props.link2) {
+      links +=
+        '<a class="cgm-popup__link" href="' + escapeHTML(props.link2) +
+        '" target="_blank" rel="noopener noreferrer">' + escapeHTML(props.link2Label) + "</a>";
+    }
+    // Several groups already put their Facebook URL in Link 1/2 (labeled
+    // "Facebook"), so only show the dedicated Facebook field if it isn't
+    // just a duplicate of one of those.
+    var normalizeUrl = function (u) {
+      return (u || "").trim().replace(/\/+$/, "").toLowerCase();
+    };
+    var facebookIsDuplicate =
+      props.facebook &&
+      (normalizeUrl(props.facebook) === normalizeUrl(props.link) ||
+        normalizeUrl(props.facebook) === normalizeUrl(props.link2));
+    if (props.facebook && !facebookIsDuplicate) {
+      links +=
+        '<a class="cgm-popup__link" href="' + escapeHTML(props.facebook) +
+        '" target="_blank" rel="noopener noreferrer">Facebook</a>';
+    }
+    if (props.slug && itemBasePath) {
+      links +=
+        '<a class="cgm-popup__link cgm-popup__link--secondary" href="' +
+        escapeHTML(itemBasePath + props.slug) +
+        '">View community page →</a>';
+    }
+
+    return (
+      '<div class="cgm-popup">' +
+      '<div class="cgm-popup__header">' +
+      logo +
+      '<div><h3 class="cgm-popup__title">' + escapeHTML(props.name) + "</h3>" +
+      region +
+      "</div></div>" +
+      description +
+      contactLine +
+      (links ? '<div class="cgm-popup__links">' + links + "</div>" : "") +
+      "</div>"
+    );
+  }
+
+  function createMarkerEl(name) {
+    var el = document.createElement("div");
+    el.className = "cgm-marker";
+    // el (.cgm-marker) is the element MapLibre owns and positions — it
+    // must carry NO styling of our own at all, not even `position`.
+    // MapLibre's own stylesheet sets `.maplibregl-marker { position:
+    // absolute }` on this same element (via a class it adds); if our
+    // CSS also targets `.cgm-marker` with a `position` rule, cascade
+    // order (not intent) decides which wins, and if ours does, the
+    // marker stops being absolutely positioned, gets treated as a
+    // normal in-flow block box that stretches to the map's full width,
+    // and MapLibre's `translate(-50%, ...)` centering math — computed
+    // against that wrong width — throws the marker far off to one side.
+    // So all real styling/position lives on this inner wrapper instead.
+    // Pin tip sits exactly at the bottom-center of the 28x38 box (14, 38),
+    // lining up precisely with the marker's `anchor: "bottom"`.
+    el.innerHTML =
+      '<div class="cgm-marker__inner">' +
+      '<svg class="cgm-marker__pin" width="28" height="38" viewBox="0 0 28 38" xmlns="http://www.w3.org/2000/svg">' +
+      '<path d="M14 0C6.268 0 0 6.268 0 14c0 10.5 14 24 14 24s14-13.5 14-24C28 6.268 21.732 0 14 0z" fill="#ffc93c" stroke="#33484a" stroke-width="2"/>' +
+      '<circle cx="14" cy="14" r="5" fill="#33484a"/>' +
+      "</svg>" +
+      '<span class="cgm-marker__label">' + escapeHTML(name) + "</span>" +
+      "</div>";
+    return el;
+  }
+
+  // ---- Name-label collision handling -------------------------------
+  // MapLibre symbol layers get this for free (text-allow-overlap: false),
+  // but that requires a glyphs/font server for text rendering, which
+  // means a new external dependency for a production embed. Since these
+  // are plain HTML markers, this reimplements the same idea directly:
+  // on every pan/zoom, greedily show each label (in feature order)
+  // unless it would overlap an already-shown label or another pin. No
+  // clustering — every pin always stays visible, only its text label
+  // toggles, and more labels naturally fit as you zoom in.
+
+  function rectsOverlap(a, b) {
+    return !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
+  }
+
+  function updateLabelVisibility(entries) {
+    var pinRects = entries.map(function (e) {
+      return e.pinEl.getBoundingClientRect();
+    });
+    var acceptedRects = [];
+
+    entries.forEach(function (entry, i) {
+      var rect = entry.labelEl.getBoundingClientRect();
+
+      var overlapsPin = pinRects.some(function (pinRect, j) {
+        return j !== i && rectsOverlap(rect, pinRect);
+      });
+      var overlapsLabel = !overlapsPin && acceptedRects.some(function (r) {
+        return rectsOverlap(rect, r);
+      });
+
+      if (!overlapsPin && !overlapsLabel) {
+        entry.labelEl.style.visibility = "visible";
+        acceptedRects.push(rect);
+      } else {
+        entry.labelEl.style.visibility = "hidden";
+      }
+    });
+  }
+
+  function watchLabelCollisions(map, entries) {
+    var pending = null;
+    function schedule() {
+      if (pending) return;
+      pending = requestAnimationFrame(function () {
+        pending = null;
+        updateLabelVisibility(entries);
+      });
+    }
+    map.on("move", schedule);
+    map.on("zoom", schedule);
+    schedule();
+  }
+
+  // ---- Search control -------------------------------------------------
+
+  function createSearchControl(map, entries) {
+    var container = document.createElement("div");
+    container.className = "maplibregl-ctrl cgm-search";
+
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "cgm-search__input";
+    input.placeholder = "Search groups…";
+    input.setAttribute("aria-label", "Search community groups");
+
+    var results = document.createElement("div");
+    results.className = "cgm-search__results";
+
+    container.appendChild(input);
+    container.appendChild(results);
+
+    function clearResults() {
+      results.innerHTML = "";
+      results.style.display = "none";
+    }
+
+    function selectEntry(entry) {
+      map.flyTo({
+        center: entry.feature.geometry.coordinates,
+        zoom: Math.max(map.getZoom(), 11)
+      });
+      entry.marker.togglePopup();
+      input.value = entry.feature.properties.name;
+      clearResults();
+      input.blur();
+    }
+
+    input.addEventListener("input", function () {
+      var query = normalizeText(input.value.trim());
+      if (!query) {
+        clearResults();
+        return;
+      }
+
+      var matches = entries
+        .filter(function (entry) {
+          return entry.searchText.indexOf(query) !== -1;
+        })
+        .slice(0, 8);
+
+      if (!matches.length) {
+        clearResults();
+        return;
+      }
+
+      results.innerHTML = "";
+      matches.forEach(function (entry) {
+        var props = entry.feature.properties;
+        var item = document.createElement("button");
+        item.type = "button";
+        item.className = "cgm-search__result";
+        item.innerHTML =
+          '<span class="cgm-search__result-name">' + escapeHTML(props.name) + "</span>" +
+          (props.region
+            ? '<span class="cgm-search__result-region">' + escapeHTML(props.region) + "</span>"
+            : "");
+        item.addEventListener("click", function () {
+          selectEntry(entry);
+        });
+        results.appendChild(item);
+      });
+      results.style.display = "block";
+    });
+
+    input.addEventListener("keydown", function (evt) {
+      if (evt.key === "Enter") {
+        var first = results.querySelector(".cgm-search__result");
+        if (first) first.click();
+      } else if (evt.key === "Escape") {
+        clearResults();
+        input.blur();
+      }
+    });
+
+    document.addEventListener("click", function (evt) {
+      if (!container.contains(evt.target)) clearResults();
+    });
+
+    return {
+      onAdd: function () {
+        return container;
+      },
+      onRemove: function () {
+        if (container.parentNode) container.parentNode.removeChild(container);
+      }
+    };
+  }
+
+  function initCommunityGroupsMap(options) {
+    var opts = Object.assign(
+      {
+        containerId: "community-groups-map",
+        dataSelector: ".group-item",
+        // Base path for each group's own page on your Webflow site,
+        // e.g. "/communities/" + slug. Set this to match your real
+        // Collection Page URL, or "" to hide this link entirely.
+        itemBasePath: "/communities/"
+      },
+      options || {}
+    );
+
+    var container = document.getElementById(opts.containerId);
+    if (!container || typeof maplibregl === "undefined") return null;
+
+    var map = new maplibregl.Map({
+      container: opts.containerId,
+      style: {
+        version: 8,
+        sources: {
+          satellite: {
+            type: "raster",
+            tiles: [
+              "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+            ],
+            tileSize: 256,
+            attribution: "Imagery © Esri, Maxar, Earthstar Geographics"
+          },
+          labels: {
+            type: "raster",
+            tiles: [
+              "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+            ],
+            tileSize: 256
+          }
+        },
+        layers: [
+          { id: "satellite", type: "raster", source: "satellite" },
+          { id: "labels", type: "raster", source: "labels", paint: { "raster-opacity": 0.9 } }
+        ]
+      },
+      center: NZ_CENTER,
+      zoom: 4.8,
+      minZoom: 3,
+      maxZoom: 18,
+      // Scrolling the page past the map won't zoom it — scroll-zoom only
+      // activates while holding Ctrl/⌘, so normal page scroll passes
+      // through undisturbed. (Also requires two fingers to pan on touch.)
+      cooperativeGestures: true
+    });
+
+    map.on("load", function () {
+      var geojson = readGroupsFromDOM(opts.dataSelector);
+      if (!geojson.features.length) return;
+
+      // Only one popup open at a time — opening a new one closes whatever
+      // was previously open, regardless of how it was opened (marker
+      // click or search selection).
+      var openPopup = null;
+
+      var entries = geojson.features.map(function (feature) {
+        var popup = new maplibregl.Popup({ offset: 18, maxWidth: "280px" }).setHTML(
+          popupHTML(feature.properties, opts.itemBasePath)
+        );
+        popup.on("open", function () {
+          if (openPopup && openPopup !== popup) openPopup.remove();
+          openPopup = popup;
+        });
+        var el = createMarkerEl(feature.properties.name);
+        var marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
+          .setLngLat(feature.geometry.coordinates)
+          .setPopup(popup)
+          .addTo(map);
+
+        // Attached explicitly rather than relying on the library's own
+        // marker-click-to-popup binding, which doesn't fire reliably
+        // across MapLibre versions.
+        el.addEventListener("click", function (evt) {
+          evt.stopPropagation();
+          marker.togglePopup();
+        });
+
+        return {
+          feature: feature,
+          marker: marker,
+          pinEl: el.querySelector(".cgm-marker__pin"),
+          labelEl: el.querySelector(".cgm-marker__label"),
+          searchText: normalizeText(feature.properties.name + " " + feature.properties.region)
+        };
+      });
+
+      watchLabelCollisions(map, entries);
+      map.addControl(createSearchControl(map, entries), "top-left");
+
+      function fitToMarkers() {
+        if (geojson.features.length <= 1) return;
+        var first = geojson.features[0].geometry.coordinates;
+        var bounds = geojson.features.reduce(function (b, f) {
+          return b.extend(f.geometry.coordinates);
+        }, new maplibregl.LngLatBounds(first, first));
+        map.fitBounds(bounds, { padding: 60, maxZoom: 12, duration: 0 });
+      }
+
+      fitToMarkers();
+
+      // On a CMS page, the container isn't always at its final size the
+      // instant the map's own "load" event fires — page-load animations,
+      // web fonts, and images above the map can still shift layout. If
+      // that happens, fitBounds() above baked in a too-narrow width,
+      // leaving the map permanently zoomed out and off-center relative
+      // to what fitBounds should have produced. Re-sync once if the
+      // container's real size changes shortly after load.
+      if (typeof ResizeObserver !== "undefined") {
+        var ro = new ResizeObserver(function () {
+          map.resize();
+          fitToMarkers();
+        });
+        ro.observe(container);
+        setTimeout(function () {
+          ro.disconnect();
+        }, 3000);
+      }
+    });
+
+    return map;
+  }
+
+  window.initCommunityGroupsMap = initCommunityGroupsMap;
+})();

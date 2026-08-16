@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NZ Community Groups Map — Demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" rel="stylesheet">
+<link rel="stylesheet" href="map.css">
+<style>
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #0d1414;
+  }
+  .page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+  h1 {
+    color: #e2f5e8;
+    font-size: 20px;
+    margin-bottom: 4px;
+  }
+  p.note {
+    color: #9fb3ae;
+    font-size: 13px;
+    margin-top: 0;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Rewiring Aotearoa — Communities Map Demo</h1>
+  <p class="note">
+    Preview only, using the 3 real communities that currently have Lat/Long filled in (Grey Lynn,
+    Wairarapa, Wānaka), standing in for the hidden Webflow CMS Collection List. See README.md.
+  </p>
+  <div id="community-groups-map" class="cgm-map"></div>
+</div>
+
+<!-- ================================================================
+     SAMPLE hidden Collection List — stand-in for the real Webflow one.
+     In Webflow this is a Collection List item set to "Hide" in the
+     Designer, bound to the Communities CMS collection. The scalar
+     fields are Custom Attributes on the item (data-*); the Group Logo
+     Image field can't be bound to a custom attribute in Webflow, so
+     it's a real <img> element inside the item instead. See README.md.
+     ================================================================ -->
+<div id="cms-groups-data" style="display:none">
+  <div class="group-item"
+       data-name="Grey Lynn"
+       data-title="Electrify Grey Lynn"
+       data-region="Grey Lynn"
+       data-lat="-36.8591288" data-lng="174.3943005"
+       data-description="Your local guide to lower energy bills, lower emissions and higher resilience by going electric"
+       data-contact="Sample Contact"
+       data-email="sample@example.com"
+       data-link="https://www.facebook.com/electrifygreylynn/"
+       data-link-label="Facebook"
+       data-link2="https://www.linkedin.com/company/electrifygreylynn"
+       data-link2-label="LinkedIn"
+       data-facebook=""
+       data-slug="greylynn">
+    <img class="group-logo-img" src="https://cdn.prod.website-files.com/65e96d1251b15ac4fabec52b/6a59a1de0bf2dd8ad64e937f_67981f172dbd1b19451960b5_Electrify%2520Grey%2520Lynn%2520Logo%2520(PNG).png" alt="">
+  </div>
+  <div class="group-item"
+       data-name="Wairarapa"
+       data-title="Electrify Wairarapa"
+       data-region="Wairarapa"
+       data-lat="-41.312859" data-lng="175.352158"
+       data-description="Electrifying businesses, farms, vineyards, orchards, schools, community centres and homes."
+       data-contact=""
+       data-email=""
+       data-link="https://electrifywairarapa.nz/"
+       data-link-label="Website"
+       data-link2=""
+       data-link2-label=""
+       data-facebook=""
+       data-slug="wairarapa">
+    <img class="group-logo-img" src="https://cdn.prod.website-files.com/65e96d1251b15ac4fabec52b/6a59a20fbc5bbb97e49f8958_67abe687dd12309e3fb35fb1_Electrify%2520Wairarapa%2520Logo.png" alt="">
+  </div>
+  <div class="group-item"
+       data-name="Wānaka"
+       data-title="Electrify Wānaka"
+       data-region="Wānaka"
+       data-lat="-44.7236248" data-lng="169.0606705"
+       data-description="Promoting the economic, social, health and environmental benefits of electrification"
+       data-contact=""
+       data-email=""
+       data-link="https://www.facebook.com/electrifywanaka"
+       data-link-label="Facebook Page"
+       data-link2=""
+       data-link2-label=""
+       data-facebook=""
+       data-slug="wanaka">
+    <img class="group-logo-img" src="https://cdn.prod.website-files.com/65e96d1251b15ac4fabec52b/6a59a215819a639e4371a920_675a07412133596ec468efc0_Electrify%2520Wa%25CC%2584naka%2520Logo%2520(PNG).png" alt="">
+  </div>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<script src="map.js"></script>
+<script>
+  initCommunityGroupsMap({
+    // Adjust to match your real Collection Page URL, e.g. "/communities/"
+    itemBasePath: "/communities/"
+  });
+</script>
+</body>
+</html>
