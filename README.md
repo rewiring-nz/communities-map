@@ -181,6 +181,11 @@ The end result should match the structure in `index.html`:
 - **Item page link** — edit `itemBasePath` at the bottom of the script to
   match your real Collection Page URL (e.g. `/communities/`), or set it to
   `""` to hide the "View community page" link.
+- **Scroll-zoom gesture lock** — by default, scrolling the page past the
+  map doesn't zoom it (you need to hold Ctrl/⌘). Set `cooperativeGestures:
+  false` in the `initCommunityGroupsMap({...})` call at the bottom of the
+  script to restore plain scroll-to-zoom instead — e.g. if the map is the
+  main focus of the page rather than one element in a long scroll.
 - **Initial center/zoom** — edit `NZ_CENTER` and `zoom` in the script. By
   default the map auto-fits to whatever markers are present, so this only
   matters before data loads or with a single marker.

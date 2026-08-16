@@ -319,7 +319,12 @@
         // Base path for each group's own page on your Webflow site,
         // e.g. "/communities/" + slug. Set this to match your real
         // Collection Page URL, or "" to hide this link entirely.
-        itemBasePath: "/communities/"
+        itemBasePath: "/communities/",
+        // Requires holding Ctrl/⌘ to scroll-zoom, so scrolling the page
+        // past the map doesn't hijack the scroll. Set false to restore
+        // plain scroll-to-zoom (e.g. for a page where the map is the
+        // main focus rather than embedded in a long scroll).
+        cooperativeGestures: true
       },
       options || {}
     );
@@ -360,7 +365,8 @@
       // Scrolling the page past the map won't zoom it — scroll-zoom only
       // activates while holding Ctrl/⌘, so normal page scroll passes
       // through undisturbed. (Also requires two fingers to pan on touch.)
-      cooperativeGestures: true
+      // Override via the cooperativeGestures option.
+      cooperativeGestures: opts.cooperativeGestures
     });
 
     map.on("load", function () {
