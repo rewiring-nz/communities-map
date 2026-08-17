@@ -97,6 +97,26 @@ don't add anything extra to the Webflow page for this.
 - Set `showListByDefault: false` in the `initCommunityGroupsMap({...})`
   call to start with the list hidden (and the "Show group list" button
   visible) instead of open.
+- Clicking the **"Community Groups"** header itself re-fits the map to show
+  every group (an animated zoom-out, `fitToMarkers({ duration: 1000 })`).
+  The header no longer shows a `(N)` count next to it — just the plain
+  title.
+
+**Why popups don't auto-focus their contents (`focusAfterOpen: false`).**
+Clicking a far-away list entry could make the *whole page* jump to a wild
+scroll position for an instant before snapping back — a genuinely
+confusing bug to chase, since our own code never told the page to scroll
+there. Root cause: MapLibre's `Popup` defaults to auto-focusing its first
+focusable element (usually a link) the moment it opens, for
+keyboard/screen-reader users. We open the popup and start `flyTo()` in the
+same tick, so at the instant that focus happens the popup is still sitting
+at the *old* marker's screen position — possibly far outside the visible
+map — and the browser's native "scroll focused element into view"
+behavior jumps the page there before our own camera animation (and the
+`scrollIntoView` that follows it) settles things back. Fix: `focusAfterOpen:
+false` on the `Popup` constructor in `map.js`. Trade-off: the popup no
+longer auto-focuses for accessibility, but its content (including the
+close button) is still fully reachable by tabbing to it normally.
 
 **A note on box-sizing:** `.cgm-layout` and everything inside it are
 scoped to `box-sizing: border-box`, rather than assuming the host page

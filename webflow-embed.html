@@ -88,16 +88,22 @@
   }
 
   /* min-width: 0 overrides flexbox's default "never shrink below content
-     size" behavior on a flex item — without it, a long group count (e.g.
-     "Community Groups (29)") forces the header row wider than the sidebar,
-     and since .cgm-sidebar has overflow: hidden (needed for the hide/show
-     transition), the close button gets pushed past the edge and clipped
-     instead of just staying put while the title truncates. */
+     size" behavior on a flex item — without it, unexpectedly long title
+     text could force the header row wider than the sidebar, and since
+     .cgm-sidebar has overflow: hidden (needed for the hide/show
+     transition), the close button would get pushed past the edge and
+     clipped instead of the title just truncating in place. Clicking the
+     title re-fits the map to show every group. */
   .cgm-sidebar__title {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .cgm-sidebar__title:hover {
+    text-decoration: underline;
   }
 
   .cgm-sidebar__close {
@@ -906,7 +912,23 @@
         var entries = geojson.features.map(function (feature) {
           var entry = { feature: feature };
 
-          var popup = new maplibregl.Popup({ offset: 18, maxWidth: "280px" }).setHTML(
+          // focusAfterOpen: false — MapLibre's default (true) auto-focuses
+          // the popup's first focusable element (usually a link) as soon as
+          // it opens, and the browser's default focus behavior scrolls that
+          // element into view. Since we call togglePopup() right after
+          // starting flyTo() — before the camera has actually moved — the
+          // popup is still positioned at the OLD, pre-animation screen
+          // coordinates of a marker that may now be way outside the visible
+          // map, so that focus-scroll can jump the whole page to a wild
+          // position before our own animation settles it back. Disabling
+          // it trades away that keyboard/screen-reader convenience for not
+          // yanking the page around; the popup content (incl. its own close
+          // button) is still fully reachable by tabbing to it normally.
+          var popup = new maplibregl.Popup({
+            offset: 18,
+            maxWidth: "280px",
+            focusAfterOpen: false
+          }).setHTML(
             popupHTML(feature.properties, opts.itemBasePath)
           );
           popup.on("open", function () {
@@ -953,7 +975,13 @@
           return entry;
         });
 
-        layout.title.textContent = "Community Groups (" + entries.length + ")";
+        // Zooms/pans back out to fit every marker — same as the initial
+        // view, but animated since this one's a deliberate user action.
+        // fitToMarkers is a function declaration further down this same
+        // scope, so it's hoisted and safe to reference here.
+        layout.title.addEventListener("click", function () {
+          fitToMarkers({ duration: 1000 });
+        });
 
         watchLabelCollisions(map, entries);
         map.addControl(createSearchControl(map, entries), "top-left");
@@ -981,13 +1009,20 @@
           setSidebarVisible(false);
         });
 
-        function fitToMarkers() {
+        // fitOptions lets callers opt into an animated transition (the
+        // title click, so "zoom out to show everyone" is visibly a zoom);
+        // internal calls (initial load, the resize-observer correction
+        // below) stay instant by default.
+        function fitToMarkers(fitOptions) {
           if (geojson.features.length <= 1) return;
           var first = geojson.features[0].geometry.coordinates;
           var bounds = geojson.features.reduce(function (b, f) {
             return b.extend(f.geometry.coordinates);
           }, new maplibregl.LngLatBounds(first, first));
-          map.fitBounds(bounds, { padding: 60, maxZoom: 12, duration: 0 });
+          map.fitBounds(
+            bounds,
+            Object.assign({ padding: 60, maxZoom: 12, duration: 0 }, fitOptions || {})
+          );
         }
 
         fitToMarkers();

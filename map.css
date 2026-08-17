@@ -70,16 +70,22 @@
 }
 
 /* min-width: 0 overrides flexbox's default "never shrink below content
-   size" behavior on a flex item — without it, a long group count (e.g.
-   "Community Groups (29)") forces the header row wider than the sidebar,
-   and since .cgm-sidebar has overflow: hidden (needed for the hide/show
-   transition), the close button gets pushed past the edge and clipped
-   instead of just staying put while the title truncates. */
+   size" behavior on a flex item — without it, unexpectedly long title
+   text could force the header row wider than the sidebar, and since
+   .cgm-sidebar has overflow: hidden (needed for the hide/show
+   transition), the close button would get pushed past the edge and
+   clipped instead of the title just truncating in place. Clicking the
+   title re-fits the map to show every group. */
 .cgm-sidebar__title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.cgm-sidebar__title:hover {
+  text-decoration: underline;
 }
 
 .cgm-sidebar__close {
