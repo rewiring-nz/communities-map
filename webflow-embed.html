@@ -7,7 +7,10 @@
   that list's .group-item elements directly from the DOM).
 
   Nothing here needs an API key. Customize colors in the <style> block,
-  or the center/zoom/itemBasePath in the script at the bottom.
+  or the center/zoom/itemBasePath/cooperativeGestures in the script at
+  the bottom. The script builds a sidebar list around this <div> itself
+  at init time (see map.js's buildSidebarLayout) — you don't need to add
+  anything else to the page for that.
 -->
 
 <div id="community-groups-map" class="cgm-map"></div>
@@ -15,16 +18,144 @@
 <link href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" rel="stylesheet">
 
 <style>
-  .cgm-map {
-    width: 100%;
+  /* Sidebar (desktop: left of the map) + map, side by side. The script
+     builds this wrapper around the plain <div> above at init time, so
+     the embed itself never needs to change. */
+  .cgm-layout {
+    display: flex;
+    align-items: stretch;
     height: 70vh;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  .cgm-map {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
   }
 
   /* Rounded corners live on the canvas itself, not on .cgm-map — clipping
      the whole map container would also clip popups whenever they open near
      an edge, hiding them instead of letting them spill outside the map. */
   .cgm-map .maplibregl-canvas {
-    border-radius: 12px;
+    border-radius: 0 12px 12px 0;
+  }
+
+  .cgm-sidebar {
+    width: 240px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    background: #182626;
+    border-radius: 12px 0 0 12px;
+    overflow: hidden;
+  }
+
+  /* Collapsed: just the toggle header remains, and the map reclaims the
+     width since the sidebar is no longer flex-shrink: 0 at full size. */
+  .cgm-sidebar.is-collapsed {
+    width: auto;
+    flex-shrink: 0;
+  }
+
+  .cgm-sidebar.is-collapsed .cgm-sidebar__list {
+    display: none;
+  }
+
+  .cgm-sidebar__toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 12px 14px;
+    border: none;
+    background: none;
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .cgm-sidebar__chevron {
+    flex-shrink: 0;
+    transition: transform 0.15s ease;
+  }
+
+  .cgm-sidebar.is-collapsed .cgm-sidebar__chevron {
+    transform: rotate(-90deg);
+  }
+
+  .cgm-sidebar__list {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 8px;
+    overflow-y: auto;
+    flex: 1;
+  }
+
+  .cgm-sidebar__item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 8px 14px;
+    border: none;
+    background: none;
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .cgm-sidebar__item:hover,
+  .cgm-sidebar__item:focus {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .cgm-sidebar__item--active {
+    background: rgba(255, 201, 60, 0.16);
+  }
+
+  .cgm-sidebar__item-name {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .cgm-sidebar__item-region {
+    display: block;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  @media (max-width: 767px) {
+    .cgm-layout {
+      flex-direction: column;
+      height: auto;
+    }
+
+    .cgm-map {
+      order: 1;
+      flex: none;
+      height: 50vh;
+    }
+
+    .cgm-map .maplibregl-canvas {
+      border-radius: 12px 12px 0 0;
+    }
+
+    .cgm-sidebar {
+      order: 2;
+      width: 100%;
+      max-height: 260px;
+      border-radius: 0 0 12px 12px;
+    }
+
+    .cgm-sidebar.is-collapsed {
+      width: 100%;
+    }
   }
 
   /* .cgm-marker is the element MapLibre owns and positions — it must
@@ -391,6 +522,22 @@
       return el;
     }
 
+    // Flies to an entry's marker and opens its popup. Shared by the search
+    // box and the sidebar list so both behave identically. scrollToMap is
+    // true for the sidebar list, where on mobile the list sits below the
+    // map and selecting an item should bring the map (and the popup that
+    // just opened on it) back into view.
+    function focusEntry(map, entry, scrollToMap) {
+      map.flyTo({
+        center: entry.feature.geometry.coordinates,
+        zoom: Math.max(map.getZoom(), 11)
+      });
+      entry.marker.togglePopup();
+      if (scrollToMap) {
+        map.getContainer().scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+
     // ---- Name-label collision handling -------------------------------
     // MapLibre symbol layers get this for free (text-allow-overlap: false),
     // but that requires a glyphs/font server for text rendering, which
@@ -468,11 +615,7 @@
       }
 
       function selectEntry(entry) {
-        map.flyTo({
-          center: entry.feature.geometry.coordinates,
-          zoom: Math.max(map.getZoom(), 11)
-        });
-        entry.marker.togglePopup();
+        focusEntry(map, entry);
         input.value = entry.feature.properties.name;
         clearResults();
         input.blur();
@@ -539,6 +682,39 @@
       };
     }
 
+    // ---- Sidebar list -----------------------------------------------------
+    // Wraps the map container in a layout with a collapsible list beside it
+    // (below it on mobile, via the CSS above). Restructures the DOM itself
+    // so the Embed only ever needs the one plain map <div>.
+
+    function buildSidebarLayout(mapContainer) {
+      var layout = document.createElement("div");
+      layout.className = "cgm-layout";
+
+      var sidebar = document.createElement("div");
+      sidebar.className = "cgm-sidebar";
+
+      var toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "cgm-sidebar__toggle";
+      toggle.setAttribute("aria-expanded", "true");
+      toggle.innerHTML =
+        '<span class="cgm-sidebar__title">Community Groups</span>' +
+        '<span class="cgm-sidebar__chevron">▾</span>';
+
+      var list = document.createElement("ul");
+      list.className = "cgm-sidebar__list";
+
+      sidebar.appendChild(toggle);
+      sidebar.appendChild(list);
+
+      mapContainer.parentNode.insertBefore(layout, mapContainer);
+      layout.appendChild(sidebar);
+      layout.appendChild(mapContainer);
+
+      return { sidebar: sidebar, toggle: toggle, list: list };
+    }
+
     function initCommunityGroupsMap(options) {
       var opts = Object.assign(
         {
@@ -558,6 +734,8 @@
 
       var container = document.getElementById(opts.containerId);
       if (!container || typeof maplibregl === "undefined") return null;
+
+      var layout = buildSidebarLayout(container);
 
       var map = new maplibregl.Map({
         container: opts.containerId,
@@ -596,23 +774,40 @@
         cooperativeGestures: opts.cooperativeGestures
       });
 
+      layout.toggle.addEventListener("click", function () {
+        var collapsed = layout.sidebar.classList.toggle("is-collapsed");
+        layout.toggle.setAttribute("aria-expanded", String(!collapsed));
+        map.resize();
+      });
+
       map.on("load", function () {
         var geojson = readGroupsFromDOM(opts.dataSelector);
         if (!geojson.features.length) return;
 
-        // Only one popup open at a time — opening a new one closes
-        // whatever was previously open, regardless of how it was opened
-        // (marker click or search selection).
+        // Only one popup open (and one sidebar item highlighted) at a time —
+        // opening a new one closes/unhighlights whatever was previously
+        // open, regardless of how it was opened (marker click, search, or
+        // the sidebar list).
         var openPopup = null;
+        var activeListItem = null;
+        function setActiveListItem(el) {
+          if (activeListItem) activeListItem.classList.remove("cgm-sidebar__item--active");
+          if (el) el.classList.add("cgm-sidebar__item--active");
+          activeListItem = el;
+        }
 
         var entries = geojson.features.map(function (feature) {
+          var entry = { feature: feature };
+
           var popup = new maplibregl.Popup({ offset: 18, maxWidth: "280px" }).setHTML(
             popupHTML(feature.properties, opts.itemBasePath)
           );
           popup.on("open", function () {
             if (openPopup && openPopup !== popup) openPopup.remove();
             openPopup = popup;
+            setActiveListItem(entry.listItemEl);
           });
+
           var el = createMarkerEl(feature.properties.name);
           var marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
             .setLngLat(feature.geometry.coordinates)
@@ -627,14 +822,32 @@
             marker.togglePopup();
           });
 
-          return {
-            feature: feature,
-            marker: marker,
-            pinEl: el.querySelector(".cgm-marker__pin"),
-            labelEl: el.querySelector(".cgm-marker__label"),
-            searchText: normalizeText(feature.properties.name + " " + feature.properties.region)
-          };
+          var listItemButton = document.createElement("button");
+          listItemButton.type = "button";
+          listItemButton.className = "cgm-sidebar__item";
+          listItemButton.innerHTML =
+            '<span class="cgm-sidebar__item-name">' + escapeHTML(feature.properties.name) + "</span>" +
+            (feature.properties.region
+              ? '<span class="cgm-sidebar__item-region">' + escapeHTML(feature.properties.region) + "</span>"
+              : "");
+          listItemButton.addEventListener("click", function () {
+            focusEntry(map, entry, true);
+          });
+          var listItem = document.createElement("li");
+          listItem.appendChild(listItemButton);
+          layout.list.appendChild(listItem);
+
+          entry.marker = marker;
+          entry.pinEl = el.querySelector(".cgm-marker__pin");
+          entry.labelEl = el.querySelector(".cgm-marker__label");
+          entry.listItemEl = listItemButton;
+          entry.searchText = normalizeText(feature.properties.name + " " + feature.properties.region);
+
+          return entry;
         });
+
+        var titleEl = layout.toggle.querySelector(".cgm-sidebar__title");
+        titleEl.textContent = "Community Groups (" + entries.length + ")";
 
         watchLabelCollisions(map, entries);
         map.addControl(createSearchControl(map, entries), "top-left");

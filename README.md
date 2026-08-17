@@ -1,10 +1,12 @@
 # NZ Community Groups Map
 
-A satellite-style MapLibre GL map for community groups across New Zealand.
-Clicking a group's marker opens a popup with its name, region, a short
-description, logo, contact info, and links to the group's page and
-socials. No API keys required — the basemap uses free Esri World
-Imagery tiles.
+A satellite-style MapLibre GL map for community groups across New Zealand,
+paired with a collapsible list of every group (left of the map on
+desktop, below it on mobile). Clicking a marker or a list entry opens a
+popup with the group's name, region, a short description, logo, contact
+info, and links to the group's page and socials — and the list stays in
+sync, highlighting whichever group's popup is currently open. No API keys
+required — the basemap uses free Esri World Imagery tiles.
 
 **Why `.cgm-marker` has no styling of its own — read this before touching
 marker CSS.** Markers were badly mispositioned in production (correct
@@ -65,6 +67,34 @@ on the *same* Webflow page. The map can't read CMS data through an iframe
 pointing at a different site (cross-origin), so this only works when the
 whole thing lives inside Webflow's own page as native Embed/Collection List
 elements.
+
+## Sidebar list
+
+The Embed's HTML is just the one plain `<div id="community-groups-map">` —
+`map.js` builds the sidebar itself at init time (`buildSidebarLayout`),
+wrapping that div in a flex layout and inserting the list beside it. You
+don't add anything extra to the Webflow page for this.
+
+- **Desktop** (`≥768px`): list on the left, map on the right, both the
+  same height (`.cgm-layout { height: 70vh }`).
+- **Mobile** (`<768px`, matching Webflow's own "Mobile landscape"
+  breakpoint): stacks, map first (`.cgm-map { height: 50vh }` in the media
+  query), list below it, internally scrollable up to `max-height: 260px`.
+- The header row (group count + chevron) toggles the list open/closed on
+  both layouts — collapsing it also reclaims the sidebar's width on
+  desktop, giving the map the full space back.
+- Clicking a list entry or a marker both call the same `focusEntry()`
+  function — fly to the marker, open its popup, and (list only) scroll the
+  map into view, since on mobile the list sits below it. Only one popup is
+  ever open at a time, and the list keeps its highlighted entry in sync
+  with whichever popup that is, however it was opened (marker, list, or
+  search).
+
+To adjust: sidebar width is `.cgm-sidebar { width: 240px }`, the
+desktop/mobile breakpoint is the `@media (max-width: 767px)` query, and
+overall map height is `.cgm-layout { height: ... }` (was `.cgm-map` before
+the sidebar existed — update that selector if you're customizing height
+from an older version of this file).
 
 ## Webflow setup
 
@@ -189,7 +219,7 @@ The end result should match the structure in `index.html`:
 - **Initial center/zoom** — edit `NZ_CENTER` and `zoom` in the script. By
   default the map auto-fits to whatever markers are present, so this only
   matters before data loads or with a single marker.
-- **Map height** — edit `.cgm-map { height: ... }`.
+- **Map/sidebar height & width** — see the "Sidebar list" section above.
 - **Basemap** — currently Esri World Imagery (satellite) with an Esri
   reference-labels overlay. Swap the `tiles` URLs in the `satellite`/
   `labels` sources for a different provider (e.g. MapTiler, which needs a

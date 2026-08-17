@@ -1,16 +1,144 @@
 /* NZ Community Groups Map — styles
    Marker pin + popup theming. Safe to inline into a Webflow Embed. */
 
-.cgm-map {
-  width: 100%;
+/* Sidebar (desktop: left of the map) + map, side by side. map.js builds
+   this wrapper around the plain <div id="community-groups-map"> at init
+   time, so the Webflow embed itself never needs to change. */
+.cgm-layout {
+  display: flex;
+  align-items: stretch;
   height: 70vh;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.cgm-map {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
 }
 
 /* Rounded corners live on the canvas itself, not on .cgm-map — clipping
    the whole map container would also clip popups whenever they open near
    an edge, hiding them instead of letting them spill outside the map. */
 .cgm-map .maplibregl-canvas {
-  border-radius: 12px;
+  border-radius: 0 12px 12px 0;
+}
+
+.cgm-sidebar {
+  width: 240px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: #182626;
+  border-radius: 12px 0 0 12px;
+  overflow: hidden;
+}
+
+/* Collapsed: just the toggle header remains, and the map reclaims the
+   width since the sidebar is no longer flex-shrink: 0 at full size. */
+.cgm-sidebar.is-collapsed {
+  width: auto;
+  flex-shrink: 0;
+}
+
+.cgm-sidebar.is-collapsed .cgm-sidebar__list {
+  display: none;
+}
+
+.cgm-sidebar__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: none;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cgm-sidebar__chevron {
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.cgm-sidebar.is-collapsed .cgm-sidebar__chevron {
+  transform: rotate(-90deg);
+}
+
+.cgm-sidebar__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 8px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.cgm-sidebar__item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 14px;
+  border: none;
+  background: none;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cgm-sidebar__item:hover,
+.cgm-sidebar__item:focus {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cgm-sidebar__item--active {
+  background: rgba(255, 201, 60, 0.16);
+}
+
+.cgm-sidebar__item-name {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cgm-sidebar__item-region {
+  display: block;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+@media (max-width: 767px) {
+  .cgm-layout {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .cgm-map {
+    order: 1;
+    flex: none;
+    height: 50vh;
+  }
+
+  .cgm-map .maplibregl-canvas {
+    border-radius: 12px 12px 0 0;
+  }
+
+  .cgm-sidebar {
+    order: 2;
+    width: 100%;
+    max-height: 260px;
+    border-radius: 0 0 12px 12px;
+  }
+
+  .cgm-sidebar.is-collapsed {
+    width: 100%;
+  }
 }
 
 /* .cgm-marker is the element MapLibre owns and positions — it must carry
