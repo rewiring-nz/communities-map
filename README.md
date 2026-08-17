@@ -80,9 +80,14 @@ don't add anything extra to the Webflow page for this.
 - **Mobile** (`<768px`, matching Webflow's own "Mobile landscape"
   breakpoint): stacks, map first (`.cgm-map { height: 50vh }` in the media
   query), list below it, internally scrollable up to `max-height: 260px`.
-- The header row (group count + chevron) toggles the list open/closed on
-  both layouts — collapsing it also reclaims the sidebar's width on
-  desktop, giving the map the full space back.
+- The **✕** in the list's header fully hides it — `width: 0` on desktop
+  (map reclaims that space), `max-height: 0` on mobile (both animated via
+  CSS transition, kept in sync frame-by-frame with `map.resize()` so the
+  map doesn't lag behind the animation). A **"Show group list"** button
+  then appears as a map control directly under the search box (added
+  right after it, so it stacks below in the same "top-left" corner) —
+  click it to bring the list back. The button is hidden while the list is
+  already showing.
 - Clicking a list entry or a marker both call the same `focusEntry()`
   function — fly to the marker, open its popup, and (list only) scroll the
   map into view, since on mobile the list sits below it. Only one popup is

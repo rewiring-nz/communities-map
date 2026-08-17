@@ -32,44 +32,50 @@
   background: #182626;
   border-radius: 12px 0 0 12px;
   overflow: hidden;
+  transition: width 0.25s ease, opacity 0.2s ease;
 }
 
-/* Collapsed: just the toggle header remains, and the map reclaims the
-   width since the sidebar is no longer flex-shrink: 0 at full size. */
-.cgm-sidebar.is-collapsed {
-  width: auto;
-  flex-shrink: 0;
+/* Hidden: fully removed from the layout — the map reclaims the width.
+   Brought back via the standalone "Show group list" map control
+   (.cgm-show-list), not from anything inside the sidebar itself, since
+   the sidebar has no visible footprint at all while hidden. */
+.cgm-sidebar.is-hidden {
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
-.cgm-sidebar.is-collapsed .cgm-sidebar__list {
-  display: none;
-}
-
-.cgm-sidebar__toggle {
+.cgm-sidebar__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   width: 100%;
   padding: 12px 14px;
-  border: none;
-  background: none;
   color: #fff;
-  font: inherit;
   font-size: 13px;
   font-weight: 600;
-  text-align: left;
-  cursor: pointer;
   white-space: nowrap;
 }
 
-.cgm-sidebar__chevron {
+.cgm-sidebar__close {
   flex-shrink: 0;
-  transition: transform 0.15s ease;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
 }
 
-.cgm-sidebar.is-collapsed .cgm-sidebar__chevron {
-  transform: rotate(-90deg);
+.cgm-sidebar__close:hover {
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .cgm-sidebar__list {
@@ -134,10 +140,16 @@
     width: 100%;
     max-height: 260px;
     border-radius: 0 0 12px 12px;
+    transition: max-height 0.25s ease, opacity 0.2s ease;
   }
 
-  .cgm-sidebar.is-collapsed {
+  /* Overrides the desktop width-based hide above — on mobile the sidebar
+     stays full width and collapses its height instead. */
+  .cgm-sidebar.is-hidden {
     width: 100%;
+    max-height: 0;
+    opacity: 0;
+    pointer-events: none;
   }
 }
 
@@ -301,6 +313,30 @@
 .cgm-search__input:focus {
   background: rgba(13, 20, 20, 0.75);
   box-shadow: 0 0 0 2px #1f7a5c;
+}
+
+/* Stacks directly under .cgm-search — both are added as "top-left" map
+   controls in that order, and MapLibre stacks same-corner controls in
+   the order they're added. Only shown while the sidebar is hidden. */
+.cgm-show-list {
+  margin: 8px 0 0 10px;
+}
+
+.cgm-show-list__button {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border: none;
+  border-radius: 4px;
+  background: rgba(13, 20, 20, 0.55);
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
+
+.cgm-show-list__button:hover {
+  background: rgba(13, 20, 20, 0.75);
 }
 
 .cgm-search__results {

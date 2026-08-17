@@ -335,25 +335,73 @@
     var sidebar = document.createElement("div");
     sidebar.className = "cgm-sidebar";
 
-    var toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "cgm-sidebar__toggle";
-    toggle.setAttribute("aria-expanded", "true");
-    toggle.innerHTML =
-      '<span class="cgm-sidebar__title">Community Groups</span>' +
-      '<span class="cgm-sidebar__chevron">▾</span>';
+    var header = document.createElement("div");
+    header.className = "cgm-sidebar__header";
+
+    var title = document.createElement("span");
+    title.className = "cgm-sidebar__title";
+    title.textContent = "Community Groups";
+
+    var closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "cgm-sidebar__close";
+    closeBtn.setAttribute("aria-label", "Hide group list");
+    closeBtn.innerHTML = "✕";
+
+    header.appendChild(title);
+    header.appendChild(closeBtn);
 
     var list = document.createElement("ul");
     list.className = "cgm-sidebar__list";
 
-    sidebar.appendChild(toggle);
+    sidebar.appendChild(header);
     sidebar.appendChild(list);
 
     mapContainer.parentNode.insertBefore(layout, mapContainer);
     layout.appendChild(sidebar);
     layout.appendChild(mapContainer);
 
-    return { sidebar: sidebar, toggle: toggle, list: list };
+    return { sidebar: sidebar, title: title, closeBtn: closeBtn, list: list };
+  }
+
+  // A plain button, added as a map control (stacks under the search box
+  // in the "top-left" corner automatically since both are added there).
+  // Only visible while the sidebar is hidden.
+  function createShowListControl(onClick) {
+    var container = document.createElement("div");
+    container.className = "maplibregl-ctrl cgm-show-list";
+
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "cgm-show-list__button";
+    button.textContent = "Show group list";
+    button.addEventListener("click", onClick);
+
+    container.appendChild(button);
+
+    return {
+      onAdd: function () {
+        return container;
+      },
+      onRemove: function () {
+        if (container.parentNode) container.parentNode.removeChild(container);
+      },
+      element: container
+    };
+  }
+
+  // Keeps the map canvas in sync while .cgm-sidebar's width/max-height
+  // CSS-transitions open or closed — map.resize() only reads the
+  // container's CURRENT size, so it has to be called repeatedly across
+  // the transition, not just once at the end, or the map visibly lags
+  // behind/snaps at the last frame instead of resizing smoothly with it.
+  function animateMapResize(map, durationMs) {
+    var start = performance.now();
+    function tick(now) {
+      map.resize();
+      if (now - start < durationMs) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
   }
 
   function initCommunityGroupsMap(options) {
@@ -414,12 +462,6 @@
       // through undisturbed. (Also requires two fingers to pan on touch.)
       // Override via the cooperativeGestures option.
       cooperativeGestures: opts.cooperativeGestures
-    });
-
-    layout.toggle.addEventListener("click", function () {
-      var collapsed = layout.sidebar.classList.toggle("is-collapsed");
-      layout.toggle.setAttribute("aria-expanded", String(!collapsed));
-      map.resize();
     });
 
     map.on("load", function () {
@@ -488,11 +530,28 @@
         return entry;
       });
 
-      var titleEl = layout.toggle.querySelector(".cgm-sidebar__title");
-      titleEl.textContent = "Community Groups (" + entries.length + ")";
+      layout.title.textContent = "Community Groups (" + entries.length + ")";
 
       watchLabelCollisions(map, entries);
       map.addControl(createSearchControl(map, entries), "top-left");
+
+      // Added after the search control so it stacks directly below it in
+      // the top-left corner. Only shown while the sidebar is hidden.
+      var showListControl = createShowListControl(function () {
+        setSidebarVisible(true);
+      });
+      map.addControl(showListControl, "top-left");
+      showListControl.element.style.display = "none";
+
+      function setSidebarVisible(visible) {
+        layout.sidebar.classList.toggle("is-hidden", !visible);
+        showListControl.element.style.display = visible ? "none" : "";
+        animateMapResize(map, 260);
+      }
+
+      layout.closeBtn.addEventListener("click", function () {
+        setSidebarVisible(false);
+      });
 
       function fitToMarkers() {
         if (geojson.features.length <= 1) return;
