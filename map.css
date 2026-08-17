@@ -1,6 +1,18 @@
 /* NZ Community Groups Map — styles
    Marker pin + popup theming. Safe to inline into a Webflow Embed. */
 
+/* Scoped so this doesn't depend on the host page already having a
+   border-box reset. Without it, elements below that combine `width` and
+   `padding` (e.g. .cgm-sidebar__header) get padding ADDED on top of that
+   width instead of included within it, pushing them wider than their own
+   parent — that's what was clipping the sidebar's close button. */
+.cgm-layout,
+.cgm-layout *,
+.cgm-layout *::before,
+.cgm-layout *::after {
+  box-sizing: border-box;
+}
+
 /* Sidebar (desktop: left of the map) + map, side by side. map.js builds
    this wrapper around the plain <div id="community-groups-map"> at init
    time, so the Webflow embed itself never needs to change. */
@@ -29,7 +41,7 @@
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: #182626;
+  background: #527570;
   border-radius: 12px 0 0 12px;
   overflow: hidden;
   transition: width 0.25s ease, opacity 0.2s ease;
@@ -55,6 +67,18 @@
   color: #fff;
   font-size: 13px;
   font-weight: 600;
+}
+
+/* min-width: 0 overrides flexbox's default "never shrink below content
+   size" behavior on a flex item — without it, a long group count (e.g.
+   "Community Groups (29)") forces the header row wider than the sidebar,
+   and since .cgm-sidebar has overflow: hidden (needed for the hide/show
+   transition), the close button gets pushed past the edge and clipped
+   instead of just staying put while the title truncates. */
+.cgm-sidebar__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

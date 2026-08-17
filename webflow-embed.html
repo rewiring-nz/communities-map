@@ -18,6 +18,19 @@
 <link href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" rel="stylesheet">
 
 <style>
+  /* Scoped so this doesn't depend on the host page already having a
+     border-box reset. Without it, elements below that combine `width`
+     and `padding` (e.g. .cgm-sidebar__header) get padding ADDED on top
+     of that width instead of included within it, pushing them wider
+     than their own parent — that's what was clipping the sidebar's
+     close button. */
+  .cgm-layout,
+  .cgm-layout *,
+  .cgm-layout *::before,
+  .cgm-layout *::after {
+    box-sizing: border-box;
+  }
+
   /* Sidebar (desktop: left of the map) + map, side by side. The script
      builds this wrapper around the plain <div> above at init time, so
      the embed itself never needs to change. */
@@ -46,7 +59,7 @@
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    background: #182626;
+    background: #527570;
     border-radius: 12px 0 0 12px;
     overflow: hidden;
     transition: width 0.25s ease, opacity 0.2s ease;
@@ -72,6 +85,18 @@
     color: #fff;
     font-size: 13px;
     font-weight: 600;
+  }
+
+  /* min-width: 0 overrides flexbox's default "never shrink below content
+     size" behavior on a flex item — without it, a long group count (e.g.
+     "Community Groups (29)") forces the header row wider than the sidebar,
+     and since .cgm-sidebar has overflow: hidden (needed for the hide/show
+     transition), the close button gets pushed past the edge and clipped
+     instead of just staying put while the title truncates. */
+  .cgm-sidebar__title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
@@ -811,7 +836,11 @@
           // past the map doesn't hijack the scroll. Set false to restore
           // plain scroll-to-zoom (e.g. for a page where the map is the
           // main focus rather than embedded in a long scroll).
-          cooperativeGestures: true
+          cooperativeGestures: true,
+          // Whether the group list sidebar starts open. Set false to
+          // start with it hidden and only the "Show group list" button
+          // visible.
+          showListByDefault: true
         },
         options || {}
       );
@@ -935,13 +964,18 @@
           setSidebarVisible(true);
         });
         map.addControl(showListControl, "top-left");
-        showListControl.element.style.display = "none";
 
         function setSidebarVisible(visible) {
           layout.sidebar.classList.toggle("is-hidden", !visible);
           showListControl.element.style.display = visible ? "none" : "";
           animateMapResize(map, 260);
         }
+
+        // Set directly (no animation) for the starting state — the resize
+        // loop is for user-triggered toggles after the map already has a
+        // settled size, not the very first layout.
+        layout.sidebar.classList.toggle("is-hidden", !opts.showListByDefault);
+        showListControl.element.style.display = opts.showListByDefault ? "none" : "";
 
         layout.closeBtn.addEventListener("click", function () {
           setSidebarVisible(false);
@@ -984,7 +1018,9 @@
       // Adjust to match your real Collection Page URL for Communities
       itemBasePath: "/communities/",
       // Set false to allow plain scroll-to-zoom (no Ctrl/⌘ needed)
-      cooperativeGestures: true
+      cooperativeGestures: true,
+      // Set false to start with the group list hidden
+      showListByDefault: true
     });
   })();
 </script>

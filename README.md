@@ -94,6 +94,19 @@ don't add anything extra to the Webflow page for this.
   ever open at a time, and the list keeps its highlighted entry in sync
   with whichever popup that is, however it was opened (marker, list, or
   search).
+- Set `showListByDefault: false` in the `initCommunityGroupsMap({...})`
+  call to start with the list hidden (and the "Show group list" button
+  visible) instead of open.
+
+**A note on box-sizing:** `.cgm-layout` and everything inside it are
+scoped to `box-sizing: border-box`, rather than assuming the host page
+already has that reset. Without it, an element that combines `width` and
+`padding` (like the sidebar header) gets the padding added on top of that
+width instead of included within it, silently overflowing its own
+parent — which is exactly what was clipping the header's close button
+before this was added. If you add new sidebar markup, keep it inside
+`.cgm-layout` so it inherits this, rather than assuming border-box is a
+given.
 
 To adjust: sidebar width is `.cgm-sidebar { width: 240px }`, the
 desktop/mobile breakpoint is the `@media (max-width: 767px)` query, and

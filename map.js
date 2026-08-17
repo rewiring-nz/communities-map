@@ -417,7 +417,10 @@
         // past the map doesn't hijack the scroll. Set false to restore
         // plain scroll-to-zoom (e.g. for a page where the map is the
         // main focus rather than embedded in a long scroll).
-        cooperativeGestures: true
+        cooperativeGestures: true,
+        // Whether the group list sidebar starts open. Set false to start
+        // with it hidden and only the "Show group list" button visible.
+        showListByDefault: true
       },
       options || {}
     );
@@ -541,13 +544,18 @@
         setSidebarVisible(true);
       });
       map.addControl(showListControl, "top-left");
-      showListControl.element.style.display = "none";
 
       function setSidebarVisible(visible) {
         layout.sidebar.classList.toggle("is-hidden", !visible);
         showListControl.element.style.display = visible ? "none" : "";
         animateMapResize(map, 260);
       }
+
+      // Set directly (no animation) for the starting state — the resize
+      // loop is for user-triggered toggles after the map already has a
+      // settled size, not the very first layout.
+      layout.sidebar.classList.toggle("is-hidden", !opts.showListByDefault);
+      showListControl.element.style.display = opts.showListByDefault ? "none" : "";
 
       layout.closeBtn.addEventListener("click", function () {
         setSidebarVisible(false);
