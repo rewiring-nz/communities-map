@@ -361,7 +361,7 @@
     layout.appendChild(sidebar);
     layout.appendChild(mapContainer);
 
-    return { sidebar: sidebar, title: title, closeBtn: closeBtn, list: list };
+    return { root: layout, sidebar: sidebar, title: title, closeBtn: closeBtn, list: list };
   }
 
   // A plain button, added as a map control (stacks under the search box
@@ -404,6 +404,45 @@
     requestAnimationFrame(tick);
   }
 
+  // Looks a few levels up from .cgm-layout for the nearest ancestor with
+  // an explicit `max-height` (e.g. a div you've wrapped this embed in,
+  // with `max-height: 70vh; overflow: hidden`) — that's what .cgm-layout
+  // should fill on mobile, where the map needs to fill that whole
+  // element rather than sharing it with the list.
+  //
+  // Only `max-height` is usable here, not `height`: getComputedStyle()
+  // always returns a resolved pixel number for `height`, even when the
+  // developer never set one — for an unstyled element that's just
+  // auto-sized to fit its content (e.g. Webflow's own Embed wrapper div,
+  // or a plain page wrapper with no height rule at all), that number is
+  // simply whatever it rendered at, indistinguishable from a real
+  // constraint. `max-height` doesn't have that ambiguity — it computes
+  // to the literal keyword `"none"` when unset, so a length here always
+  // means the developer actually set one, however many unstyled wrapper
+  // levels sit between it and .cgm-layout.
+  function findWrapperMaxHeightPx(startEl, maxLevels) {
+    var node = startEl.parentElement;
+    var found = null;
+    for (var i = 0; i < maxLevels && node && node !== document.documentElement; i++) {
+      var px = parseFloat(window.getComputedStyle(node).maxHeight);
+      if (!isNaN(px) && px > 40 && (found === null || px < found)) found = px;
+      node = node.parentElement;
+    }
+    return found;
+  }
+
+  // Applies that detected height to .cgm-layout so map.css's mobile
+  // overlay layout (map fills .cgm-layout, list overlays on top of it)
+  // actually fills the wrapper div rather than map.css's own 70vh
+  // fallback, which only matches by coincidence. Re-run on resize since
+  // a wrapper sized in vh moves with the viewport, and on desktop this
+  // just clears back to that CSS fallback if nothing overrides it, so
+  // one code path covers both breakpoints.
+  function syncLayoutHeight(layout) {
+    var px = findWrapperMaxHeightPx(layout, 6);
+    layout.style.height = px ? px + "px" : "";
+  }
+
   function initCommunityGroupsMap(options) {
     var opts = Object.assign(
       {
@@ -429,6 +468,7 @@
     if (!container || typeof maplibregl === "undefined") return null;
 
     var layout = buildSidebarLayout(container);
+    syncLayoutHeight(layout.root);
 
     var map = new maplibregl.Map({
       container: opts.containerId,
@@ -465,6 +505,13 @@
       // through undisturbed. (Also requires two fingers to pan on touch.)
       // Override via the cooperativeGestures option.
       cooperativeGestures: opts.cooperativeGestures
+    });
+
+    // Re-detect the wrapper height on resize (a vh-based wrapper moves
+    // with the viewport) and keep the map's own canvas in sync with it.
+    window.addEventListener("resize", function () {
+      syncLayoutHeight(layout.root);
+      map.resize();
     });
 
     map.on("load", function () {

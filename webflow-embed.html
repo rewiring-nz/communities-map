@@ -167,34 +167,61 @@
     color: rgba(255, 255, 255, 0.6);
   }
 
+  /* Mobile: the map fills the entire layout (which map.js sizes to
+     match whatever height the element wrapping this embed provides —
+     see the height-detection comment in the script below). The list is
+     an overlay docked to the bottom, growing its own max-height from 0
+     when shown rather than pushing the map into a smaller area, so the
+     map's size never changes as the list opens/closes and the total
+     never exceeds the layout's own height the way stacking map+list
+     used to. */
   @media (max-width: 767px) {
     .cgm-layout {
-      flex-direction: column;
-      height: auto;
+      display: block;
+      position: relative;
     }
 
+    /* position + z-index gives the map its own stacking context, so
+       MapLibre's own internal z-indexes (popups, controls, the canvas
+       itself) stay contained inside it instead of competing directly
+       with .cgm-sidebar for stacking order as bare siblings — without
+       this, the canvas paints over the sidebar despite the sidebar
+       being position:absolute, since neither had an explicit stacking
+       context to begin with. */
     .cgm-map {
-      order: 1;
-      flex: none;
-      height: 50vh;
+      height: 100%;
+      width: 100%;
+      position: relative;
+      z-index: 0;
     }
 
     .cgm-map .maplibregl-canvas {
-      border-radius: 12px 12px 0 0;
+      border-radius: 12px;
     }
 
     .cgm-sidebar {
-      order: 2;
-      width: 100%;
-      max-height: 260px;
-      border-radius: 0 0 12px 12px;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 1;
+      /* Overrides the desktop `width: 240px` — with an explicit width,
+         `left`/`right: 0` can't both hold at once (over-constrained), so
+         the box would silently stay at 240px wide instead of stretching
+         full-width. */
+      width: auto;
+      max-height: 60%;
+      border-radius: 14px 14px 12px 12px;
+      box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.35);
       transition: max-height 0.25s ease, opacity 0.2s ease;
     }
 
-    /* Overrides the desktop width-based hide above — on mobile the
-       sidebar stays full width and collapses its height instead. */
+    /* Collapses to zero height (rather than sliding via transform) so
+       it never renders outside .cgm-layout's own box while hidden —
+       .cgm-map stays overflow:visible (unclipped) so marker popups can
+       still spill past the map's edge, so nothing here can rely on the
+       layout itself clipping an off-screen sidebar. */
     .cgm-sidebar.is-hidden {
-      width: 100%;
       max-height: 0;
       opacity: 0;
       pointer-events: none;
@@ -787,7 +814,7 @@
       layout.appendChild(sidebar);
       layout.appendChild(mapContainer);
 
-      return { sidebar: sidebar, title: title, closeBtn: closeBtn, list: list };
+      return { root: layout, sidebar: sidebar, title: title, closeBtn: closeBtn, list: list };
     }
 
     // A plain button, added as a map control (stacks under the search box
@@ -830,6 +857,45 @@
       requestAnimationFrame(tick);
     }
 
+    // Looks a few levels up from .cgm-layout for the nearest ancestor
+    // with an explicit `max-height` (e.g. a div you've wrapped this
+    // embed in, with `max-height: 70vh; overflow: hidden`) — that's
+    // what .cgm-layout should fill on mobile, where the map needs to
+    // fill that whole element rather than sharing it with the list.
+    //
+    // Only `max-height` is usable here, not `height`: getComputedStyle()
+    // always returns a resolved pixel number for `height`, even when
+    // the developer never set one — for an unstyled element that's just
+    // auto-sized to fit its content (e.g. Webflow's own Embed wrapper
+    // div, or a plain page wrapper with no height rule at all), that
+    // number is simply whatever it rendered at, indistinguishable from
+    // a real constraint. `max-height` doesn't have that ambiguity — it
+    // computes to the literal keyword `"none"` when unset, so a length
+    // here always means the developer actually set one, however many
+    // unstyled wrapper levels sit between it and .cgm-layout.
+    function findWrapperMaxHeightPx(startEl, maxLevels) {
+      var node = startEl.parentElement;
+      var found = null;
+      for (var i = 0; i < maxLevels && node && node !== document.documentElement; i++) {
+        var px = parseFloat(window.getComputedStyle(node).maxHeight);
+        if (!isNaN(px) && px > 40 && (found === null || px < found)) found = px;
+        node = node.parentElement;
+      }
+      return found;
+    }
+
+    // Applies that detected height to .cgm-layout so map.css's mobile
+    // overlay layout (map fills .cgm-layout, list overlays on top of
+    // it) actually fills the wrapper div rather than map.css's own 70vh
+    // fallback, which only matches by coincidence. Re-run on resize
+    // since a wrapper sized in vh moves with the viewport, and on
+    // desktop this just clears back to that CSS fallback if nothing
+    // overrides it, so one code path covers both breakpoints.
+    function syncLayoutHeight(layout) {
+      var px = findWrapperMaxHeightPx(layout, 6);
+      layout.style.height = px ? px + "px" : "";
+    }
+
     function initCommunityGroupsMap(options) {
       var opts = Object.assign(
         {
@@ -855,6 +921,7 @@
       if (!container || typeof maplibregl === "undefined") return null;
 
       var layout = buildSidebarLayout(container);
+      syncLayoutHeight(layout.root);
 
       var map = new maplibregl.Map({
         container: opts.containerId,
@@ -891,6 +958,14 @@
         // through undisturbed. (Also requires two fingers to pan on touch.)
         // Override via the cooperativeGestures option.
         cooperativeGestures: opts.cooperativeGestures
+      });
+
+      // Re-detect the wrapper height on resize (a vh-based wrapper
+      // moves with the viewport) and keep the map's own canvas in sync
+      // with it.
+      window.addEventListener("resize", function () {
+        syncLayoutHeight(layout.root);
+        map.resize();
       });
 
       map.on("load", function () {

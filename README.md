@@ -76,10 +76,33 @@ wrapping that div in a flex layout and inserting the list beside it. You
 don't add anything extra to the Webflow page for this.
 
 - **Desktop** (`≥768px`): list on the left, map on the right, both the
-  same height (`.cgm-layout { height: 70vh }`).
+  same height (`.cgm-layout { height: 70vh }` by default — see the
+  height-detection note below).
 - **Mobile** (`<768px`, matching Webflow's own "Mobile landscape"
-  breakpoint): stacks, map first (`.cgm-map { height: 50vh }` in the media
-  query), list below it, internally scrollable up to `max-height: 260px`.
+  breakpoint): the map fills the *entire* layout, and the list is an
+  overlay docked to the bottom that grows up from the bottom edge when
+  shown (internally scrollable, capped at `max-height: 60%` of the
+  layout) rather than a second element stacked below the map — so the
+  map's own size never changes as the list opens/closes.
+
+**How the map knows how tall to be.** `.cgm-layout` defaults to
+`height: 70vh` (in `map.css`), but at init `map.js` also looks a few
+levels up the DOM from the embed for the nearest ancestor with an
+explicit `max-height` — e.g. a div you've wrapped this embed in with
+`max-height: 70vh; overflow: hidden`, a normal way to give an embedded
+map a hard size cap on a page — and uses that instead, keeping it in
+sync on window resize. This is what makes the mobile map fill *your*
+wrapper rather than map.css's own 50/50 split with the list. It
+specifically looks for `max-height`, not `height`: an ancestor with no
+`height` set still reports *some* resolved pixel number for it (however
+it happened to render), so there's no way to tell "set on purpose" from
+"just auto-sized to content" — `max-height` doesn't have that ambiguity,
+since it reports the literal `none` when nobody set one. It also has to
+look past the immediate parent, since Webflow's own Embed wrapper div
+(and any other unstyled `<div>`s in between) has no `max-height` of its
+own. Nothing to configure: this runs automatically, and if it doesn't
+find an explicit `max-height` anywhere above the embed, `.cgm-layout`
+just keeps its `70vh` default.
 - The **✕** in the list's header fully hides it — `width: 0` on desktop
   (map reclaims that space), `max-height: 0` on mobile (both animated via
   CSS transition, kept in sync frame-by-frame with `map.resize()` so the
