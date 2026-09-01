@@ -1,0 +1,910 @@
+<div id="community-groups-map" class="cgm-map"></div>
+
+<link href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" rel="stylesheet">
+
+<style>
+.cgm-layout,
+.cgm-layout *,
+.cgm-layout *::before,
+.cgm-layout *::after {
+box-sizing: border-box;
+}
+.cgm-layout {
+display: flex;
+align-items: stretch;
+height: 70vh;
+font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.cgm-map {
+flex: 1;
+min-width: 0;
+height: 100%;
+}
+.cgm-map .maplibregl-canvas {
+border-radius: 0 12px 12px 0;
+}
+.cgm-sidebar {
+width: 240px;
+flex-shrink: 0;
+display: flex;
+flex-direction: column;
+background: #527570;
+border-radius: 12px 0 0 12px;
+overflow: hidden;
+transition: width 0.25s ease, opacity 0.2s ease;
+}
+.cgm-sidebar.is-hidden {
+width: 0;
+opacity: 0;
+pointer-events: none;
+}
+.cgm-sidebar__header {
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 10px;
+width: 100%;
+padding: 12px 14px;
+color: #fff;
+font-size: 13px;
+font-weight: 600;
+}
+.cgm-sidebar__title {
+min-width: 0;
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+cursor: pointer;
+}
+.cgm-sidebar__title:hover {
+text-decoration: underline;
+}
+.cgm-sidebar__close {
+flex-shrink: 0;
+width: 24px;
+height: 24px;
+display: flex;
+align-items: center;
+justify-content: center;
+border: none;
+border-radius: 4px;
+background: rgba(255, 255, 255, 0.08);
+color: #fff;
+font-size: 12px;
+line-height: 1;
+cursor: pointer;
+}
+.cgm-sidebar__close:hover {
+background: rgba(255, 255, 255, 0.18);
+}
+.cgm-sidebar__list {
+list-style: none;
+margin: 0;
+padding: 0 0 8px;
+overflow-y: auto;
+flex: 1;
+min-height: 0;
+}
+.cgm-sidebar__detail {
+display: none;
+flex: 1;
+min-height: 0;
+flex-direction: column;
+overflow-y: auto;
+}
+.cgm-sidebar__back {
+position: sticky;
+top: 0;
+flex-shrink: 0;
+text-align: left;
+padding: 10px 14px;
+border: none;
+background: #527570;
+color: rgba(255, 255, 255, 0.85);
+font: inherit;
+font-size: 13px;
+font-weight: 600;
+cursor: pointer;
+}
+.cgm-sidebar__back:hover {
+color: #fff;
+text-decoration: underline;
+}
+.cgm-sidebar__detail-body {
+margin: 0 10px 10px;
+background: #fff;
+border-radius: 10px;
+overflow: hidden;
+box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.cgm-sidebar__item {
+display: block;
+width: 100%;
+text-align: left;
+padding: 8px 14px;
+border: none;
+background: none;
+color: #fff;
+font: inherit;
+cursor: pointer;
+}
+.cgm-sidebar__item:hover,
+.cgm-sidebar__item:focus {
+background: rgba(255, 255, 255, 0.08);
+}
+.cgm-sidebar__item--active {
+background: rgba(255, 201, 60, 0.16);
+}
+.cgm-sidebar__item-name {
+display: block;
+font-size: 13px;
+font-weight: 600;
+}
+.cgm-sidebar__item-region {
+display: block;
+font-size: 11px;
+color: rgba(255, 255, 255, 0.6);
+}
+@media (max-width: 767px) {
+.cgm-layout {
+display: block;
+position: relative;
+}
+.cgm-map {
+height: 100%;
+width: 100%;
+position: relative;
+z-index: 0;
+}
+.cgm-map .maplibregl-canvas {
+border-radius: 12px;
+}
+.cgm-sidebar {
+position: absolute;
+left: 0;
+right: 0;
+bottom: 0;
+z-index: 1;
+width: auto;
+max-height: 60%;
+border-radius: 14px 14px 12px 12px;
+box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.35);
+transition: max-height 0.25s ease, opacity 0.2s ease;
+}
+.cgm-sidebar.is-hidden {
+max-height: 0;
+opacity: 0;
+pointer-events: none;
+}
+.cgm-sidebar.showing-detail .cgm-sidebar__list {
+display: none;
+}
+.cgm-sidebar.showing-detail .cgm-sidebar__detail {
+display: flex;
+}
+}
+.cgm-marker__inner {
+position: relative;
+cursor: pointer;
+line-height: 0;
+}
+.cgm-marker__pin {
+display: block;
+filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+transform-origin: 50% 100%;
+transition: transform 0.15s ease;
+}
+.cgm-marker__inner:hover .cgm-marker__pin {
+transform: scale(1.15);
+}
+.cgm-marker__label {
+position: absolute;
+top: 14px;
+left: 32px;
+transform: translateY(-50%);
+white-space: nowrap;
+font-size: 11px;
+font-weight: 600;
+color: #fff;
+background: #0d1414;
+box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+padding: 2px 6px;
+border-radius: 4px;
+pointer-events: none;
+}
+.maplibregl-popup-content {
+border-radius: 10px;
+padding: 0;
+overflow: hidden;
+font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.cgm-popup {
+padding: 14px 16px 16px;
+width: 100%;
+}
+.cgm-popup__header {
+display: flex;
+align-items: flex-start;
+gap: 10px;
+margin-bottom: 8px;
+}
+.cgm-popup__logo {
+width: 64px;
+height: 64px;
+border-radius: 10px;
+object-fit: contain;
+padding: 4px;
+background: #ffc93c;
+border: 1px solid #33484a;
+flex-shrink: 0;
+}
+.cgm-popup__region {
+display: block;
+font-size: 11px;
+font-weight: 600;
+letter-spacing: 0.04em;
+text-transform: uppercase;
+color: #1f7a5c;
+}
+.cgm-popup__title {
+margin: 0 0 2px;
+font-size: 16px;
+color: #33484a;
+}
+.cgm-popup__description {
+margin: 0 0 10px;
+font-size: 13px;
+line-height: 1.4;
+color: #4a5a5c;
+}
+.cgm-popup__links {
+display: flex;
+flex-wrap: wrap;
+gap: 4px 12px;
+}
+.cgm-popup__link {
+display: inline-block;
+font-size: 13px;
+font-weight: 600;
+color: #1f7a5c;
+text-decoration: none;
+}
+.cgm-popup__link:hover {
+text-decoration: underline;
+}
+.cgm-popup__cta {
+display: block;
+margin-top: 12px;
+padding: 10px 14px;
+background: #1f7a5c;
+color: #fff;
+font-size: 13px;
+font-weight: 700;
+text-align: center;
+text-decoration: none;
+border-radius: 6px;
+transition: background 0.15s ease;
+}
+.cgm-popup__cta:hover {
+background: #17614a;
+}
+.cgm-search {
+position: relative;
+margin: 10px 0 0 10px;
+font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.cgm-search__input {
+width: 220px;
+font-size: 14px;
+padding: 10px 14px;
+border: none;
+border-radius: 6px;
+background: #fff;
+color: #33484a;
+box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+outline: none;
+}
+.cgm-search__input::placeholder {
+color: #7c8b8d;
+}
+.cgm-search__input:focus {
+box-shadow: 0 0 0 2px #1f7a5c;
+}
+@media (max-width: 767px) {
+.cgm-search__input {
+width: min(260px, calc(100vw - 60px));
+font-size: 16px;
+padding: 12px 16px;
+}
+}
+.cgm-show-list {
+margin: 8px 0 0 10px;
+}
+.cgm-show-list__button {
+font: inherit;
+font-size: 13px;
+font-weight: 600;
+padding: 7px 12px;
+border: none;
+border-radius: 4px;
+background: rgba(13, 20, 20, 0.55);
+color: #fff;
+box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+cursor: pointer;
+}
+.cgm-show-list__button:hover {
+background: rgba(13, 20, 20, 0.75);
+}
+.cgm-search__results {
+display: none;
+position: absolute;
+top: calc(100% + 4px);
+left: 0;
+width: 100%;
+max-height: 260px;
+overflow-y: auto;
+background: #fff;
+border-radius: 6px;
+box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+.cgm-search__result {
+display: block;
+width: 100%;
+text-align: left;
+padding: 8px 10px;
+border: none;
+border-bottom: 1px solid #eee;
+background: none;
+cursor: pointer;
+font: inherit;
+}
+.cgm-search__result:last-child {
+border-bottom: none;
+}
+.cgm-search__result:hover,
+.cgm-search__result:focus {
+background: #f4faf7;
+}
+.cgm-search__result-name {
+display: block;
+font-size: 13px;
+font-weight: 600;
+color: #33484a;
+}
+.cgm-search__result-region {
+display: block;
+font-size: 11px;
+color: #7c8b8d;
+}
+</style>
+
+<script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<script>
+(function () {
+var NZ_CENTER = [172.8, -41.3];
+function readGroupsFromDOM(listSelector) {
+var items = document.querySelectorAll(listSelector);
+var features = [];
+items.forEach(function (el) {
+var lat = parseFloat(el.dataset.lat);
+var lng = parseFloat(el.dataset.lng);
+if (Number.isNaN(lat) || Number.isNaN(lng)) return;
+var logoEl = el.querySelector(".group-logo-img");
+var image = logoEl ? logoEl.getAttribute("src") || "" : "";
+features.push({
+type: "Feature",
+geometry: { type: "Point", coordinates: [lng, lat] },
+properties: {
+name: el.dataset.title || el.dataset.name || "Community Group",
+region: el.dataset.region || "",
+description: el.dataset.description || "",
+image: image,
+link: el.dataset.link || "",
+linkLabel: el.dataset.linkLabel || "Website",
+link2: el.dataset.link2 || "",
+link2Label: el.dataset.link2Label || "More",
+facebook: el.dataset.facebook || "",
+slug: el.dataset.slug || ""
+}
+});
+});
+return { type: "FeatureCollection", features: features };
+}
+function escapeHTML(str) {
+var div = document.createElement("div");
+div.textContent = str == null ? "" : String(str);
+return div.innerHTML;
+}
+var DIACRITIC_MARKS = new RegExp(
+"[" + String.fromCharCode(0x0300) + "-" + String.fromCharCode(0x036f) + "]",
+"g"
+);
+function normalizeText(str) {
+return (str || "")
+.normalize("NFD")
+.replace(DIACRITIC_MARKS, "")
+.toLowerCase();
+}
+function popupHTML(props, itemBasePath) {
+var logo = props.image
+? '<img class="cgm-popup__logo" src="' + escapeHTML(props.image) + '" alt="">'
+: "";
+var region = props.region
+? '<span class="cgm-popup__region">' + escapeHTML(props.region) + "</span>"
+: "";
+var description = props.description
+? '<p class="cgm-popup__description">' + escapeHTML(props.description) + "</p>"
+: "";
+var links = "";
+if (props.link) {
+links +=
+'<a class="cgm-popup__link" href="' + escapeHTML(props.link) +
+'" target="_blank" rel="noopener noreferrer">' + escapeHTML(props.linkLabel) + "</a>";
+}
+if (props.link2) {
+links +=
+'<a class="cgm-popup__link" href="' + escapeHTML(props.link2) +
+'" target="_blank" rel="noopener noreferrer">' + escapeHTML(props.link2Label) + "</a>";
+}
+var normalizeUrl = function (u) {
+return (u || "").trim().replace(/\/+$/, "").toLowerCase();
+};
+var facebookIsDuplicate =
+props.facebook &&
+(normalizeUrl(props.facebook) === normalizeUrl(props.link) ||
+normalizeUrl(props.facebook) === normalizeUrl(props.link2));
+if (props.facebook && !facebookIsDuplicate) {
+links +=
+'<a class="cgm-popup__link" href="' + escapeHTML(props.facebook) +
+'" target="_blank" rel="noopener noreferrer">Facebook</a>';
+}
+var cta = props.slug && itemBasePath
+? '<a class="cgm-popup__cta" href="' + escapeHTML(itemBasePath + props.slug) + '">View community page →</a>'
+: "";
+return (
+'<div class="cgm-popup">' +
+'<div class="cgm-popup__header">' +
+logo +
+'<div><h3 class="cgm-popup__title">' + escapeHTML(props.name) + "</h3>" +
+region +
+"</div></div>" +
+description +
+(links ? '<div class="cgm-popup__links">' + links + "</div>" : "") +
+cta +
+"</div>"
+);
+}
+function createMarkerEl(name) {
+var el = document.createElement("div");
+el.className = "cgm-marker";
+el.innerHTML =
+'<div class="cgm-marker__inner">' +
+'<svg class="cgm-marker__pin" width="28" height="38" viewBox="0 0 28 38" xmlns="http://www.w3.org/2000/svg">' +
+'<path d="M14 0C6.268 0 0 6.268 0 14c0 10.5 14 24 14 24s14-13.5 14-24C28 6.268 21.732 0 14 0z" fill="#ffc93c" stroke="#33484a" stroke-width="2"/>' +
+'<circle cx="14" cy="14" r="5" fill="#33484a"/>' +
+"</svg>" +
+'<span class="cgm-marker__label">' + escapeHTML(name) + "</span>" +
+"</div>";
+return el;
+}
+function focusEntry(map, entry, scrollToMap, onSelect) {
+var flyOptions = {
+center: entry.feature.geometry.coordinates,
+zoom: Math.max(map.getZoom(), 11)
+};
+if (window.matchMedia("(max-width: 767px)").matches) {
+flyOptions.padding = { top: 0, bottom: map.getContainer().clientHeight * 0.6, left: 0, right: 0 };
+}
+map.flyTo(flyOptions);
+if (onSelect) onSelect(entry, true);
+if (scrollToMap) {
+map.getContainer().scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+}
+function rectsOverlap(a, b) {
+return !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
+}
+function updateLabelVisibility(entries) {
+var pinRects = entries.map(function (e) {
+return e.pinEl.getBoundingClientRect();
+});
+var acceptedRects = [];
+entries.forEach(function (entry, i) {
+var rect = entry.labelEl.getBoundingClientRect();
+var overlapsPin = pinRects.some(function (pinRect, j) {
+return j !== i && rectsOverlap(rect, pinRect);
+});
+var overlapsLabel = !overlapsPin && acceptedRects.some(function (r) {
+return rectsOverlap(rect, r);
+});
+if (!overlapsPin && !overlapsLabel) {
+entry.labelEl.style.visibility = "visible";
+acceptedRects.push(rect);
+} else {
+entry.labelEl.style.visibility = "hidden";
+}
+});
+}
+function watchLabelCollisions(map, entries) {
+var pending = null;
+function schedule() {
+if (pending) return;
+pending = requestAnimationFrame(function () {
+pending = null;
+updateLabelVisibility(entries);
+});
+}
+map.on("move", schedule);
+map.on("zoom", schedule);
+schedule();
+}
+function createSearchControl(map, entries, onSelect) {
+var container = document.createElement("div");
+container.className = "maplibregl-ctrl cgm-search";
+var input = document.createElement("input");
+input.type = "text";
+input.className = "cgm-search__input";
+input.placeholder = "Search groups…";
+input.setAttribute("aria-label", "Search community groups");
+var results = document.createElement("div");
+results.className = "cgm-search__results";
+container.appendChild(input);
+container.appendChild(results);
+function clearResults() {
+results.innerHTML = "";
+results.style.display = "none";
+}
+function selectEntry(entry) {
+focusEntry(map, entry, false, onSelect);
+input.value = entry.feature.properties.name;
+clearResults();
+input.blur();
+}
+input.addEventListener("input", function () {
+var query = normalizeText(input.value.trim());
+if (!query) {
+clearResults();
+return;
+}
+var matches = entries
+.filter(function (entry) {
+return entry.searchText.indexOf(query) !== -1;
+})
+.slice(0, 8);
+if (!matches.length) {
+clearResults();
+return;
+}
+results.innerHTML = "";
+matches.forEach(function (entry) {
+var props = entry.feature.properties;
+var item = document.createElement("button");
+item.type = "button";
+item.className = "cgm-search__result";
+item.innerHTML =
+'<span class="cgm-search__result-name">' + escapeHTML(props.name) + "</span>" +
+(props.region
+? '<span class="cgm-search__result-region">' + escapeHTML(props.region) + "</span>"
+: "");
+item.addEventListener("click", function () {
+selectEntry(entry);
+});
+results.appendChild(item);
+});
+results.style.display = "block";
+});
+input.addEventListener("keydown", function (evt) {
+if (evt.key === "Enter") {
+var first = results.querySelector(".cgm-search__result");
+if (first) first.click();
+} else if (evt.key === "Escape") {
+clearResults();
+input.blur();
+}
+});
+document.addEventListener("click", function (evt) {
+if (!container.contains(evt.target)) clearResults();
+});
+return {
+onAdd: function () {
+return container;
+},
+onRemove: function () {
+if (container.parentNode) container.parentNode.removeChild(container);
+},
+element: container
+};
+}
+function buildSidebarLayout(mapContainer) {
+var layout = document.createElement("div");
+layout.className = "cgm-layout";
+var sidebar = document.createElement("div");
+sidebar.className = "cgm-sidebar";
+var header = document.createElement("div");
+header.className = "cgm-sidebar__header";
+var title = document.createElement("span");
+title.className = "cgm-sidebar__title";
+title.textContent = "Community Groups";
+var closeBtn = document.createElement("button");
+closeBtn.type = "button";
+closeBtn.className = "cgm-sidebar__close";
+closeBtn.setAttribute("aria-label", "Hide group list");
+closeBtn.innerHTML = "✕";
+header.appendChild(title);
+header.appendChild(closeBtn);
+var list = document.createElement("ul");
+list.className = "cgm-sidebar__list";
+var detail = document.createElement("div");
+detail.className = "cgm-sidebar__detail";
+var backBtn = document.createElement("button");
+backBtn.type = "button";
+backBtn.className = "cgm-sidebar__back";
+backBtn.innerHTML = "← All groups";
+var detailBody = document.createElement("div");
+detailBody.className = "cgm-sidebar__detail-body";
+detail.appendChild(backBtn);
+detail.appendChild(detailBody);
+sidebar.appendChild(header);
+sidebar.appendChild(list);
+sidebar.appendChild(detail);
+mapContainer.parentNode.insertBefore(layout, mapContainer);
+layout.appendChild(sidebar);
+layout.appendChild(mapContainer);
+return {
+root: layout,
+sidebar: sidebar,
+title: title,
+closeBtn: closeBtn,
+list: list,
+detail: detail,
+detailBody: detailBody,
+backBtn: backBtn
+};
+}
+function createShowListControl(onClick) {
+var container = document.createElement("div");
+container.className = "maplibregl-ctrl cgm-show-list";
+var button = document.createElement("button");
+button.type = "button";
+button.className = "cgm-show-list__button";
+button.textContent = "Show group list";
+button.addEventListener("click", onClick);
+container.appendChild(button);
+return {
+onAdd: function () {
+return container;
+},
+onRemove: function () {
+if (container.parentNode) container.parentNode.removeChild(container);
+},
+element: container
+};
+}
+function animateMapResize(map, durationMs) {
+var start = performance.now();
+function tick(now) {
+map.resize();
+if (now - start < durationMs) requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+}
+function findWrapperMaxHeightPx(startEl, maxLevels) {
+var node = startEl.parentElement;
+var found = null;
+for (var i = 0; i < maxLevels && node && node !== document.documentElement; i++) {
+var px = parseFloat(window.getComputedStyle(node).maxHeight);
+if (!isNaN(px) && px > 40 && (found === null || px < found)) found = px;
+node = node.parentElement;
+}
+return found;
+}
+function syncLayoutHeight(layout) {
+var px = findWrapperMaxHeightPx(layout, 6);
+layout.style.height = px ? px + "px" : "";
+}
+function initCommunityGroupsMap(options) {
+var opts = Object.assign(
+{
+containerId: "community-groups-map",
+dataSelector: ".group-item",
+itemBasePath: "/communities/",
+cooperativeGestures: true,
+showListByDefault: true,
+showListByDefaultOnMobile: false
+},
+options || {}
+);
+var container = document.getElementById(opts.containerId);
+if (!container || typeof maplibregl === "undefined") return null;
+var layout = buildSidebarLayout(container);
+syncLayoutHeight(layout.root);
+var map = new maplibregl.Map({
+container: opts.containerId,
+style: {
+version: 8,
+sources: {
+satellite: {
+type: "raster",
+tiles: [
+"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+],
+tileSize: 256,
+attribution: "Imagery © Esri, Maxar, Earthstar Geographics"
+},
+labels: {
+type: "raster",
+tiles: [
+"https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+],
+tileSize: 256
+}
+},
+layers: [
+{ id: "satellite", type: "raster", source: "satellite" },
+{ id: "labels", type: "raster", source: "labels", paint: { "raster-opacity": 0.9 } }
+]
+},
+center: NZ_CENTER,
+zoom: 4.8,
+minZoom: 3,
+maxZoom: 18,
+cooperativeGestures: opts.cooperativeGestures,
+attributionControl: { compact: true }
+});
+function collapseAttribution() {
+var attribEl = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
+if (attribEl) {
+attribEl.removeAttribute("open");
+attribEl.classList.remove("maplibregl-compact-show");
+}
+}
+collapseAttribution();
+window.addEventListener("resize", function () {
+syncLayoutHeight(layout.root);
+map.resize();
+});
+map.on("load", function () {
+collapseAttribution();
+var geojson = readGroupsFromDOM(opts.dataSelector);
+if (!geojson.features.length) return;
+geojson.features.sort(function (a, b) {
+return a.properties.name.localeCompare(b.properties.name, undefined, { sensitivity: "base" });
+});
+var openPopup = null;
+var activeListItem = null;
+function setActiveListItem(el) {
+if (activeListItem) activeListItem.classList.remove("cgm-sidebar__item--active");
+if (el) el.classList.add("cgm-sidebar__item--active");
+activeListItem = el;
+}
+function showGroupDetail(entry, alreadyPositioned) {
+if (window.matchMedia("(max-width: 767px)").matches) {
+layout.detailBody.innerHTML = popupHTML(entry.feature.properties, opts.itemBasePath);
+layout.sidebar.classList.add("showing-detail");
+setActiveListItem(entry.listItemEl);
+setSidebarVisible(true);
+if (!alreadyPositioned) {
+map.easeTo({
+center: entry.feature.geometry.coordinates,
+padding: { top: 0, bottom: map.getContainer().clientHeight * 0.6, left: 0, right: 0 },
+duration: 300
+});
+}
+} else {
+entry.marker.togglePopup();
+}
+}
+function showGroupList() {
+layout.sidebar.classList.remove("showing-detail");
+setActiveListItem(null);
+}
+layout.backBtn.addEventListener("click", showGroupList);
+var entries = geojson.features.map(function (feature) {
+var entry = { feature: feature };
+var popup = new maplibregl.Popup({
+offset: 18,
+maxWidth: "280px",
+focusAfterOpen: false
+}).setHTML(
+popupHTML(feature.properties, opts.itemBasePath)
+);
+popup.on("open", function () {
+if (openPopup && openPopup !== popup) openPopup.remove();
+openPopup = popup;
+setActiveListItem(entry.listItemEl);
+});
+var el = createMarkerEl(feature.properties.name);
+var marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
+.setLngLat(feature.geometry.coordinates)
+.setPopup(popup)
+.addTo(map);
+el.addEventListener("click", function (evt) {
+evt.stopPropagation();
+showGroupDetail(entry);
+});
+var listItemButton = document.createElement("button");
+listItemButton.type = "button";
+listItemButton.className = "cgm-sidebar__item";
+listItemButton.innerHTML =
+'<span class="cgm-sidebar__item-name">' + escapeHTML(feature.properties.name) + "</span>" +
+(feature.properties.region
+? '<span class="cgm-sidebar__item-region">' + escapeHTML(feature.properties.region) + "</span>"
+: "");
+listItemButton.addEventListener("click", function () {
+focusEntry(map, entry, true, showGroupDetail);
+});
+var listItem = document.createElement("li");
+listItem.appendChild(listItemButton);
+layout.list.appendChild(listItem);
+entry.marker = marker;
+entry.pinEl = el.querySelector(".cgm-marker__pin");
+entry.labelEl = el.querySelector(".cgm-marker__label");
+entry.listItemEl = listItemButton;
+entry.searchText = normalizeText(feature.properties.name + " " + feature.properties.region);
+return entry;
+});
+layout.title.addEventListener("click", function () {
+fitToMarkers({ duration: 1000 });
+showGroupList();
+});
+watchLabelCollisions(map, entries);
+var startsOnMobile = window.matchMedia("(max-width: 767px)").matches;
+var controlCorner = startsOnMobile ? "bottom-left" : "top-left";
+var searchControl = createSearchControl(map, entries, showGroupDetail);
+map.addControl(searchControl, controlCorner);
+var showListControl = createShowListControl(function () {
+showGroupList();
+setSidebarVisible(true);
+});
+map.addControl(showListControl, controlCorner);
+function setSidebarVisible(visible) {
+layout.sidebar.classList.toggle("is-hidden", !visible);
+showListControl.element.style.display = visible ? "none" : "";
+if (startsOnMobile) {
+searchControl.element.style.display = visible ? "none" : "";
+}
+animateMapResize(map, 260);
+}
+var startVisible = startsOnMobile ? opts.showListByDefaultOnMobile : opts.showListByDefault;
+layout.sidebar.classList.toggle("is-hidden", !startVisible);
+showListControl.element.style.display = startVisible ? "none" : "";
+if (startsOnMobile) {
+searchControl.element.style.display = startVisible ? "none" : "";
+}
+layout.closeBtn.addEventListener("click", function () {
+setSidebarVisible(false);
+});
+function fitToMarkers(fitOptions) {
+if (geojson.features.length <= 1) return;
+var first = geojson.features[0].geometry.coordinates;
+var bounds = geojson.features.reduce(function (b, f) {
+return b.extend(f.geometry.coordinates);
+}, new maplibregl.LngLatBounds(first, first));
+map.fitBounds(
+bounds,
+Object.assign({ padding: 60, maxZoom: 12, duration: 0 }, fitOptions || {})
+);
+}
+fitToMarkers();
+if (typeof ResizeObserver !== "undefined") {
+var ro = new ResizeObserver(function () {
+map.resize();
+fitToMarkers();
+});
+ro.observe(container);
+setTimeout(function () {
+ro.disconnect();
+}, 3000);
+}
+});
+return map;
+}
+initCommunityGroupsMap({
+itemBasePath: "/communities/",
+cooperativeGestures: true,
+showListByDefault: true,
+showListByDefaultOnMobile: false
+});
+})();
+</script>

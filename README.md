@@ -59,9 +59,17 @@ click-to-expand behavior is untouched, so visitors can still tap it open.
 - `index.html` — standalone preview with placeholder sample data. Open this
   to test locally, or view it live at the GitHub Pages URL below.
 - `webflow-embed.html` — the same logic/styles inlined into one block,
-  ready to paste into a Webflow Embed element. **Generated, not hand-edited**
-  — after changing `map.js`/`map.css`, regenerate it with `./gen_embed.sh`
-  (from this directory) rather than copy-pasting by hand.
+  fully commented, for reading/reviewing. **Generated, not hand-edited** —
+  after changing `map.js`/`map.css`, regenerate both this and the file
+  below with `./gen_embed.sh` (from this directory) rather than
+  copy-pasting by hand.
+- `webflow-embed.min.html` — the same code with comments and indentation
+  stripped (a small string-literal-aware tokenizer, not a blind regex, so
+  the `https://...` URLs and one regex literal in `map.js` survive
+  intact — plain minification/renaming isn't applied, just whitespace).
+  **This is the one to actually paste into Webflow** — the fully-commented
+  version above is well over the Embed element's character limit
+  (commonly ~10,000).
 
 ## How data flows from Webflow
 
@@ -315,13 +323,14 @@ The end result should match the structure in `index.html`:
 
 1. Add an **Embed** element anywhere else on the same page (below the
    hidden list works well).
-2. Paste the full contents of `webflow-embed.html` into it.
+2. Paste the full contents of `webflow-embed.min.html` into it (the
+   character-limit-friendly version — see the "Files" section above).
 3. Publish the page.
 
 ### 4. Customize
 
-- **Marker color / popup styling** — edit the `<style>` block in
-  `webflow-embed.html` (`.cgm-marker`, `.cgm-popup*` classes).
+- **Marker color / popup styling** — edit `map.css` (`.cgm-marker`,
+  `.cgm-popup*` classes) and regenerate with `./gen_embed.sh`.
 - **Item page link** — edit `itemBasePath` at the bottom of the script to
   match your real Collection Page URL (e.g. `/communities/`), or set it to
   `""` to hide the "View community page" link.

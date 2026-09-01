@@ -84,4 +84,82 @@ echo "</script>"
 
 rm -f /tmp/_map_script_part.txt
 mv "$TMP" "$OUT"
-echo "Wrote $(wc -l < "$OUT" | tr -d ' ') lines to $OUT"
+echo "Wrote $(wc -l < "$OUT" | tr -d ' ') lines ($(wc -c < "$OUT" | tr -d ' ') chars) to $OUT"
+
+# webflow-embed.min.html: the same code, comments and indentation
+# stripped. Webflow's Embed element has a character limit (~10,000) that
+# the fully-commented version blows past — this is what actually gets
+# pasted in when that limit bites. Comments are stripped with a small
+# string-literal-aware tokenizer (not a blind regex) since map.js has
+# "https://..." URLs and one regex literal containing "/" that a naive
+# "//"-to-end-of-line strip would mangle.
+python3 - "$OUT" webflow-embed.min.html << 'PYEOF'
+import re
+import sys
+
+def strip_css_comments(css):
+    return re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+
+def strip_js_comments(js):
+    out = []
+    i = 0
+    n = len(js)
+    while i < n:
+        c = js[i]
+        if c == '"' or c == "'":
+            quote = c
+            start = i
+            i += 1
+            while i < n:
+                if js[i] == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if js[i] == quote:
+                    i += 1
+                    break
+                i += 1
+            out.append(js[start:i])
+            continue
+        if c == "/" and i + 1 < n and js[i + 1] == "/":
+            while i < n and js[i] != "\n":
+                i += 1
+            continue
+        if c == "/" and i + 1 < n and js[i + 1] == "*":
+            i += 2
+            while i < n and not (js[i] == "*" and i + 1 < n and js[i + 1] == "/"):
+                i += 1
+            i += 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+def collapse_blank_lines(text):
+    lines = [l.rstrip() for l in text.split("\n")]
+    return "\n".join(l for l in lines if l.strip() != "")
+
+src, dest = sys.argv[1], sys.argv[2]
+with open(src) as f:
+    html = f.read()
+
+html = re.sub(r"^<!--.*?-->\n\n", "", html, count=1, flags=re.DOTALL)
+
+style_match = re.search(r"<style>\n(.*?)\n</style>", html, flags=re.DOTALL)
+script_match = re.search(r"<script>\n(.*?)\n</script>", html, flags=re.DOTALL)
+
+css = collapse_blank_lines(strip_css_comments(style_match.group(1)))
+js = collapse_blank_lines(strip_js_comments(script_match.group(1)))
+
+out = (
+    html[: style_match.start(1)]
+    + css
+    + html[style_match.end(1) : script_match.start(1)]
+    + js
+    + html[script_match.end(1) :]
+)
+out = "\n".join(l.lstrip() for l in out.split("\n"))
+
+with open(dest, "w") as f:
+    f.write(out)
+print("Wrote", len(out), "chars to", dest)
+PYEOF

@@ -716,11 +716,27 @@
     // it — selecting an item still brings the whole embed back into view
     // within the host page.
     function focusEntry(map, entry, scrollToMap, onSelect) {
-      map.flyTo({
+      var flyOptions = {
         center: entry.feature.geometry.coordinates,
         zoom: Math.max(map.getZoom(), 11)
-      });
-      if (onSelect) onSelect(entry);
+      };
+      // On mobile, showGroupDetail's card is about to cover the bottom ~60%
+      // of the map — bias this same flyTo with that padding so the marker
+      // lands in the visible strip above the card, rather than starting a
+      // second, competing map.easeTo() from inside showGroupDetail(). That
+      // second animation immediately interrupted this flyTo (MapLibre always
+      // replaces an in-progress camera animation with the newest one) and,
+      // since it never carried a zoom, silently cancelled the zoom-in this
+      // flyTo was doing — the map would pan to the marker but never actually
+      // zoom.
+      if (window.matchMedia("(max-width: 767px)").matches) {
+        flyOptions.padding = { top: 0, bottom: map.getContainer().clientHeight * 0.6, left: 0, right: 0 };
+      }
+      map.flyTo(flyOptions);
+      // true: told the caller this flyTo already accounted for the mobile
+      // card's padding, so showGroupDetail (see onSelect below) shouldn't
+      // start its own competing recenter on top of it.
+      if (onSelect) onSelect(entry, true);
       if (scrollToMap) {
         map.getContainer().scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
@@ -1154,7 +1170,7 @@
         // miss there, cramped against a small map). setSidebarVisible is
         // a function declaration further down this same scope, so it's
         // hoisted and safe to reference here.
-        function showGroupDetail(entry) {
+        function showGroupDetail(entry, alreadyPositioned) {
           if (window.matchMedia("(max-width: 767px)").matches) {
             layout.detailBody.innerHTML = popupHTML(entry.feature.properties, opts.itemBasePath);
             layout.sidebar.classList.add("showing-detail");
@@ -1163,24 +1179,26 @@
 
             // The card covers up to 60% of the map's own height (see
             // .cgm-sidebar's mobile max-height in map.css) — without this,
-            // a marker that's already centered (or that focusEntry() just
-            // flew to center) in the FULL map can end up hidden behind the
-            // card the instant it appears, since the actually-visible area
-            // shrinks to roughly the top 40%. padding.bottom biases where
-            // MapLibre treats "the center" as being, so the marker ends up
-            // centered in that remaining visible strip instead. Runs even
-            // for a plain marker click (which never called focusEntry/
-            // flyTo at all) — the marker was visible when tapped, but the
-            // card appearing could still newly cover it. Uses the
-            // CSS-defined 60% cap directly rather than measuring the
-            // card's actual rendered height, since reading that
-            // immediately after these DOM changes would race the CSS
-            // transition and could catch a stale/mid-animation value.
-            map.easeTo({
-              center: entry.feature.geometry.coordinates,
-              padding: { top: 0, bottom: map.getContainer().clientHeight * 0.6, left: 0, right: 0 },
-              duration: 300
-            });
+            // a marker that's already centered in the FULL map can end up
+            // hidden behind the card the instant it appears, since the
+            // actually-visible area shrinks to roughly the top 40%.
+            // padding.bottom biases where MapLibre treats "the center" as
+            // being, so the marker ends up centered in that remaining
+            // visible strip instead. Only needed here for a direct marker
+            // click (alreadyPositioned is falsy) — the marker was visible
+            // when tapped, so nothing else moves the camera. When this was
+            // reached via focusEntry() instead (list/search — alreadyPositioned
+            // is true), that flyTo() already carried this same padding;
+            // starting a second animation here would instantly replace it
+            // (MapLibre always swaps to the newest one) and, lacking a zoom
+            // of its own, silently cancel the zoom-in it was doing.
+            if (!alreadyPositioned) {
+              map.easeTo({
+                center: entry.feature.geometry.coordinates,
+                padding: { top: 0, bottom: map.getContainer().clientHeight * 0.6, left: 0, right: 0 },
+                duration: 300
+              });
+            }
           } else {
             entry.marker.togglePopup();
           }
