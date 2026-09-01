@@ -311,19 +311,16 @@
    display so getBoundingClientRect() stays accurate while hidden. */
 .cgm-marker__label {
   position: absolute;
-  top: 14px;
-  left: 32px;
+  top: 16px;
+  left: 34px;
   transform: translateY(-50%);
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
   color: #fff;
-  /* Solid, not semi-transparent — against bright satellite imagery
-     (rooftops, bare ground, snow) a translucent background let too
-     much of that brightness bleed through to stay reliably readable. */
-  background: #0d1414;
+  background: rgba(0, 0, 0, 0.7);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  padding: 2px 6px;
+  padding: 4px 9px;
   border-radius: 4px;
   pointer-events: none;
 }
