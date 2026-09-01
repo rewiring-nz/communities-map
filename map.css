@@ -114,6 +114,59 @@
   padding: 0 0 8px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
+}
+
+/* Mobile-only "one group's card, full-width" view — see the
+   .showing-detail toggle rules in the mobile media query below, which
+   are the only place this ever actually becomes visible. Exists in the
+   DOM on desktop too (built once in buildSidebarLayout) but stays
+   display:none there; desktop always uses the floating popup instead
+   (see showGroupDetail() in map.js). */
+.cgm-sidebar__detail {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+/* Stays visible at the top while the card content scrolls beneath it,
+   so there's always an obvious way back to the list. */
+.cgm-sidebar__back {
+  position: sticky;
+  top: 0;
+  flex-shrink: 0;
+  text-align: left;
+  padding: 10px 14px;
+  border: none;
+  background: #527570;
+  color: rgba(255, 255, 255, 0.85);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cgm-sidebar__back:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+
+/* A real white card, floating in the green panel — not just the raw
+   popup content sitting directly on the green. This matters: the
+   injected .cgm-popup content (shared with the desktop floating popup,
+   see popupHTML() in map.js) uses dark text colors tuned for sitting
+   on a white background, which would be nearly unreadable directly on
+   the sidebar's own green. No padding of its own beyond the margin —
+   .cgm-popup already has its own internal padding, so adding more here
+   would just double it up. */
+.cgm-sidebar__detail-body {
+  margin: 0 10px 10px;
+  background: #fff;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
 .cgm-sidebar__item {
@@ -163,10 +216,10 @@
   }
 
   /* position + z-index gives the map its own stacking context, so
-     MapLibre's own internal z-indexes (popups, controls, the canvas
-     itself) stay contained inside it instead of competing directly
-     with .cgm-sidebar for stacking order as bare siblings — without
-     this, the canvas paints over the sidebar despite the sidebar being
+     MapLibre's own internal z-indexes (controls, the canvas itself)
+     stay contained inside it instead of competing directly with
+     .cgm-sidebar for stacking order as bare siblings — without this,
+     the canvas paints over the sidebar despite the sidebar being
      position:absolute, since neither had an explicit stacking context
      to begin with. */
   .cgm-map {
@@ -198,14 +251,28 @@
   }
 
   /* Collapses to zero height (rather than sliding via transform) so it
-     never renders outside .cgm-layout's own box while hidden — .cgm-map
-     stays overflow:visible (unclipped) so marker popups can still spill
-     past the map's edge, so nothing here can rely on the layout itself
-     clipping an off-screen sidebar. */
+     never renders outside .cgm-layout's own box while hidden — nothing
+     here needs to rely on the layout itself clipping an off-screen
+     sidebar. */
   .cgm-sidebar.is-hidden {
     max-height: 0;
     opacity: 0;
     pointer-events: none;
+  }
+
+  /* The "one group's card instead of the list" swap only ever applies
+     on mobile — scoped to this media query specifically (not a
+     universal .showing-detail rule) so that if a visitor resizes from
+     mobile to desktop width with a card still showing, the list simply
+     reappears rather than showing a stray card in a layout never
+     designed to hold one. Desktop selects a group via the floating
+     popup instead — see showGroupDetail() in map.js. */
+  .cgm-sidebar.showing-detail .cgm-sidebar__list {
+    display: none;
+  }
+
+  .cgm-sidebar.showing-detail .cgm-sidebar__detail {
+    display: flex;
   }
 }
 
@@ -251,7 +318,11 @@
   font-size: 11px;
   font-weight: 600;
   color: #fff;
-  background: rgba(13, 20, 20, 0.62);
+  /* Solid, not semi-transparent — against bright satellite imagery
+     (rooftops, bare ground, snow) a translucent background let too
+     much of that brightness bleed through to stay reliably readable. */
+  background: #0d1414;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
   padding: 2px 6px;
   border-radius: 4px;
   pointer-events: none;
@@ -265,9 +336,14 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
 }
 
+/* width:100% rather than a fixed px value so this same markup (shared
+   between the desktop floating popup and the mobile full-width card —
+   see popupHTML() in map.js) fills whichever container it's actually
+   in: the ~260-280px MapLibre popup wrapper on desktop, or the much
+   wider mobile sidebar card. */
 .cgm-popup {
   padding: 14px 16px 16px;
-  width: 260px;
+  width: 100%;
 }
 
 .cgm-popup__header {
@@ -310,17 +386,6 @@
   color: #4a5a5c;
 }
 
-.cgm-popup__contact {
-  margin: 0 0 10px;
-  font-size: 12px;
-  line-height: 1.4;
-  color: #4a5a5c;
-}
-
-.cgm-popup__contact a {
-  color: #1f7a5c;
-}
-
 .cgm-popup__links {
   display: flex;
   flex-wrap: wrap;
@@ -339,9 +404,24 @@
   text-decoration: underline;
 }
 
-.cgm-popup__link--secondary {
-  color: #4a5a5c;
-  font-weight: 500;
+/* The card's obvious call to action — a real button, not just another
+   link sitting among Website/Facebook/etc. */
+.cgm-popup__cta {
+  display: block;
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: #1f7a5c;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 6px;
+  transition: background 0.15s ease;
+}
+
+.cgm-popup__cta:hover {
+  background: #17614a;
 }
 
 .cgm-search {
@@ -351,24 +431,32 @@
 }
 
 .cgm-search__input {
-  width: 180px;
-  font-size: 13px;
-  padding: 7px 10px;
+  width: 220px;
+  font-size: 14px;
+  padding: 10px 14px;
   border: none;
-  border-radius: 4px;
-  background: rgba(13, 20, 20, 0.55);
-  color: #fff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  border-radius: 6px;
+  background: #fff;
+  color: #33484a;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   outline: none;
 }
 
 .cgm-search__input::placeholder {
-  color: rgba(255, 255, 255, 0.75);
+  color: #7c8b8d;
 }
 
 .cgm-search__input:focus {
-  background: rgba(13, 20, 20, 0.75);
   box-shadow: 0 0 0 2px #1f7a5c;
+}
+
+@media (max-width: 767px) {
+  .cgm-search__input {
+    width: min(260px, calc(100vw - 60px));
+    /* 16px avoids iOS Safari's auto-zoom on focusing a smaller input. */
+    font-size: 16px;
+    padding: 12px 16px;
+  }
 }
 
 /* Stacks directly under .cgm-search — both are added as "top-left" map
@@ -400,7 +488,10 @@
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  width: 220px;
+  /* Tracks .cgm-search__input's own width (its only in-flow sibling)
+     automatically, rather than a separate hardcoded value that would
+     drift out of sync with the input's own responsive width above. */
+  width: 100%;
   max-height: 260px;
   overflow-y: auto;
   background: #fff;

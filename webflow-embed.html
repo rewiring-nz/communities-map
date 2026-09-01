@@ -18,42 +18,44 @@
 <link href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" rel="stylesheet">
 
 <style>
+  /* NZ Community Groups Map — styles
+     Marker pin + popup theming. Safe to inline into a Webflow Embed. */
+  
   /* Scoped so this doesn't depend on the host page already having a
-     border-box reset. Without it, elements below that combine `width`
-     and `padding` (e.g. .cgm-sidebar__header) get padding ADDED on top
-     of that width instead of included within it, pushing them wider
-     than their own parent — that's what was clipping the sidebar's
-     close button. */
+     border-box reset. Without it, elements below that combine `width` and
+     `padding` (e.g. .cgm-sidebar__header) get padding ADDED on top of that
+     width instead of included within it, pushing them wider than their own
+     parent — that's what was clipping the sidebar's close button. */
   .cgm-layout,
   .cgm-layout *,
   .cgm-layout *::before,
   .cgm-layout *::after {
     box-sizing: border-box;
   }
-
-  /* Sidebar (desktop: left of the map) + map, side by side. The script
-     builds this wrapper around the plain <div> above at init time, so
-     the embed itself never needs to change. */
+  
+  /* Sidebar (desktop: left of the map) + map, side by side. map.js builds
+     this wrapper around the plain <div id="community-groups-map"> at init
+     time, so the Webflow embed itself never needs to change. */
   .cgm-layout {
     display: flex;
     align-items: stretch;
     height: 70vh;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-
+  
   .cgm-map {
     flex: 1;
     min-width: 0;
     height: 100%;
   }
-
+  
   /* Rounded corners live on the canvas itself, not on .cgm-map — clipping
      the whole map container would also clip popups whenever they open near
      an edge, hiding them instead of letting them spill outside the map. */
   .cgm-map .maplibregl-canvas {
     border-radius: 0 12px 12px 0;
   }
-
+  
   .cgm-sidebar {
     width: 240px;
     flex-shrink: 0;
@@ -64,7 +66,7 @@
     overflow: hidden;
     transition: width 0.25s ease, opacity 0.2s ease;
   }
-
+  
   /* Hidden: fully removed from the layout — the map reclaims the width.
      Brought back via the standalone "Show group list" map control
      (.cgm-show-list), not from anything inside the sidebar itself, since
@@ -74,7 +76,7 @@
     opacity: 0;
     pointer-events: none;
   }
-
+  
   .cgm-sidebar__header {
     display: flex;
     align-items: center;
@@ -86,7 +88,7 @@
     font-size: 13px;
     font-weight: 600;
   }
-
+  
   /* min-width: 0 overrides flexbox's default "never shrink below content
      size" behavior on a flex item — without it, unexpectedly long title
      text could force the header row wider than the sidebar, and since
@@ -101,11 +103,11 @@
     white-space: nowrap;
     cursor: pointer;
   }
-
+  
   .cgm-sidebar__title:hover {
     text-decoration: underline;
   }
-
+  
   .cgm-sidebar__close {
     flex-shrink: 0;
     width: 24px;
@@ -121,19 +123,72 @@
     line-height: 1;
     cursor: pointer;
   }
-
+  
   .cgm-sidebar__close:hover {
     background: rgba(255, 255, 255, 0.18);
   }
-
+  
   .cgm-sidebar__list {
     list-style: none;
     margin: 0;
     padding: 0 0 8px;
     overflow-y: auto;
     flex: 1;
+    min-height: 0;
   }
-
+  
+  /* Mobile-only "one group's card, full-width" view — see the
+     .showing-detail toggle rules in the mobile media query below, which
+     are the only place this ever actually becomes visible. Exists in the
+     DOM on desktop too (built once in buildSidebarLayout) but stays
+     display:none there; desktop always uses the floating popup instead
+     (see showGroupDetail() in map.js). */
+  .cgm-sidebar__detail {
+    display: none;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  
+  /* Stays visible at the top while the card content scrolls beneath it,
+     so there's always an obvious way back to the list. */
+  .cgm-sidebar__back {
+    position: sticky;
+    top: 0;
+    flex-shrink: 0;
+    text-align: left;
+    padding: 10px 14px;
+    border: none;
+    background: #527570;
+    color: rgba(255, 255, 255, 0.85);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  
+  .cgm-sidebar__back:hover {
+    color: #fff;
+    text-decoration: underline;
+  }
+  
+  /* A real white card, floating in the green panel — not just the raw
+     popup content sitting directly on the green. This matters: the
+     injected .cgm-popup content (shared with the desktop floating popup,
+     see popupHTML() in map.js) uses dark text colors tuned for sitting
+     on a white background, which would be nearly unreadable directly on
+     the sidebar's own green. No padding of its own beyond the margin —
+     .cgm-popup already has its own internal padding, so adding more here
+     would just double it up. */
+  .cgm-sidebar__detail-body {
+    margin: 0 10px 10px;
+    background: #fff;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  }
+  
   .cgm-sidebar__item {
     display: block;
     width: 100%;
@@ -145,60 +200,59 @@
     font: inherit;
     cursor: pointer;
   }
-
+  
   .cgm-sidebar__item:hover,
   .cgm-sidebar__item:focus {
     background: rgba(255, 255, 255, 0.08);
   }
-
+  
   .cgm-sidebar__item--active {
     background: rgba(255, 201, 60, 0.16);
   }
-
+  
   .cgm-sidebar__item-name {
     display: block;
     font-size: 13px;
     font-weight: 600;
   }
-
+  
   .cgm-sidebar__item-region {
     display: block;
     font-size: 11px;
     color: rgba(255, 255, 255, 0.6);
   }
-
-  /* Mobile: the map fills the entire layout (which map.js sizes to
-     match whatever height the element wrapping this embed provides —
-     see the height-detection comment in the script below). The list is
-     an overlay docked to the bottom, growing its own max-height from 0
-     when shown rather than pushing the map into a smaller area, so the
-     map's size never changes as the list opens/closes and the total
-     never exceeds the layout's own height the way stacking map+list
-     used to. */
+  
+  /* Mobile: the map fills the entire layout (which map.js sizes to match
+     whatever height the element wrapping this embed provides — see the
+     height-detection comment in map.js). The list is an overlay docked to
+     the bottom, growing its own max-height from 0 when shown rather than
+     pushing the map into a smaller area, so the map's size never changes
+     as the list opens/closes and the total never exceeds the layout's own
+     height the way stacking map+list used to. */
   @media (max-width: 767px) {
     .cgm-layout {
       display: block;
       position: relative;
     }
-
+  
     /* position + z-index gives the map its own stacking context, so
-       MapLibre's own internal z-indexes (popups, controls, the canvas
-       itself) stay contained inside it instead of competing directly
-       with .cgm-sidebar for stacking order as bare siblings — without
-       this, the canvas paints over the sidebar despite the sidebar
-       being position:absolute, since neither had an explicit stacking
-       context to begin with. */
+       MapLibre's own internal z-indexes (controls, the canvas itself)
+       stay contained inside it instead of competing directly with
+       .cgm-sidebar for stacking order as bare siblings — without this,
+       the canvas paints over the sidebar despite the sidebar being
+       position:absolute, since neither had an explicit stacking context
+       to begin with. */
     .cgm-map {
       height: 100%;
       width: 100%;
       position: relative;
       z-index: 0;
     }
-
+  
     .cgm-map .maplibregl-canvas {
       border-radius: 12px;
     }
-
+  
     .cgm-sidebar {
       position: absolute;
       left: 0;
@@ -215,52 +269,65 @@
       box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.35);
       transition: max-height 0.25s ease, opacity 0.2s ease;
     }
-
-    /* Collapses to zero height (rather than sliding via transform) so
-       it never renders outside .cgm-layout's own box while hidden —
-       .cgm-map stays overflow:visible (unclipped) so marker popups can
-       still spill past the map's edge, so nothing here can rely on the
-       layout itself clipping an off-screen sidebar. */
+  
+    /* Collapses to zero height (rather than sliding via transform) so it
+       never renders outside .cgm-layout's own box while hidden — nothing
+       here needs to rely on the layout itself clipping an off-screen
+       sidebar. */
     .cgm-sidebar.is-hidden {
       max-height: 0;
       opacity: 0;
       pointer-events: none;
     }
+  
+    /* The "one group's card instead of the list" swap only ever applies
+       on mobile — scoped to this media query specifically (not a
+       universal .showing-detail rule) so that if a visitor resizes from
+       mobile to desktop width with a card still showing, the list simply
+       reappears rather than showing a stray card in a layout never
+       designed to hold one. Desktop selects a group via the floating
+       popup instead — see showGroupDetail() in map.js. */
+    .cgm-sidebar.showing-detail .cgm-sidebar__list {
+      display: none;
+    }
+  
+    .cgm-sidebar.showing-detail .cgm-sidebar__detail {
+      display: flex;
+    }
   }
-
-  /* .cgm-marker is the element MapLibre owns and positions — it must
-     carry NONE of our own CSS, not even `position`. MapLibre's own
-     stylesheet sets `.maplibregl-marker { position: absolute }` on this
-     same element (via a class it adds); a `position` rule of ours on
-     the same selector would win or lose depending on cascade order
-     rather than intent, and if it wins, the marker stops being
-     absolutely positioned, gets treated as a normal in-flow block box
-     that stretches to the map's full width, and MapLibre's
-     `translate(-50%, ...)` centering math — computed against that
-     wrong width — throws the marker far off to one side. MapLibre also
-     writes `transform` directly onto this element on every frame while
-     panning/dragging, so it must stay transform-free too, or markers
-     lag/detach during drags. All real styling — look, hover scale,
-     cursor, the label — lives on the inner .cgm-marker__inner. */
+  
+  /* .cgm-marker is the element MapLibre owns and positions — it must carry
+     NONE of our own CSS, not even `position`. MapLibre's own stylesheet
+     sets `.maplibregl-marker { position: absolute }` on this same element
+     (via a class it adds); a `position` rule of ours on the same selector
+     would win or lose depending on cascade order rather than intent, and
+     if it wins, the marker stops being absolutely positioned, gets treated
+     as a normal in-flow block box that stretches to the map's full width,
+     and MapLibre's `translate(-50%, ...)` centering math — computed
+     against that wrong width — throws the marker far off to one side.
+     MapLibre also writes `transform` directly onto this element on every
+     frame while panning/dragging, so it must stay transform-free too, or
+     markers lag/detach during drags. All real styling — look, hover
+     scale, cursor, the label — lives on the inner .cgm-marker__inner. */
   .cgm-marker__inner {
     position: relative;
     cursor: pointer;
     line-height: 0;
   }
-
+  
   .cgm-marker__pin {
     display: block;
     filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
     transform-origin: 50% 100%;
     transition: transform 0.15s ease;
   }
-
+  
   .cgm-marker__inner:hover .cgm-marker__pin {
     transform: scale(1.15);
   }
-
+  
   /* Positioned relative to .cgm-marker__inner. Visibility is toggled by
-     the label-collision logic below; kept as visibility rather than
+     the label-collision logic in map.js; kept as visibility rather than
      display so getBoundingClientRect() stays accurate while hidden. */
   .cgm-marker__label {
     position: absolute;
@@ -271,12 +338,16 @@
     font-size: 11px;
     font-weight: 600;
     color: #fff;
-    background: rgba(13, 20, 20, 0.62);
+    /* Solid, not semi-transparent — against bright satellite imagery
+       (rooftops, bare ground, snow) a translucent background let too
+       much of that brightness bleed through to stay reliably readable. */
+    background: #0d1414;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
     padding: 2px 6px;
     border-radius: 4px;
     pointer-events: none;
   }
-
+  
   .maplibregl-popup-content {
     border-radius: 10px;
     padding: 0;
@@ -284,19 +355,24 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
   }
-
+  
+  /* width:100% rather than a fixed px value so this same markup (shared
+     between the desktop floating popup and the mobile full-width card —
+     see popupHTML() in map.js) fills whichever container it's actually
+     in: the ~260-280px MapLibre popup wrapper on desktop, or the much
+     wider mobile sidebar card. */
   .cgm-popup {
     padding: 14px 16px 16px;
-    width: 260px;
+    width: 100%;
   }
-
+  
   .cgm-popup__header {
     display: flex;
     align-items: flex-start;
     gap: 10px;
     margin-bottom: 8px;
   }
-
+  
   .cgm-popup__logo {
     width: 64px;
     height: 64px;
@@ -307,7 +383,7 @@
     border: 1px solid #33484a;
     flex-shrink: 0;
   }
-
+  
   .cgm-popup__region {
     display: block;
     font-size: 11px;
@@ -316,37 +392,26 @@
     text-transform: uppercase;
     color: #1f7a5c;
   }
-
+  
   .cgm-popup__title {
     margin: 0 0 2px;
     font-size: 16px;
     color: #33484a;
   }
-
+  
   .cgm-popup__description {
     margin: 0 0 10px;
     font-size: 13px;
     line-height: 1.4;
     color: #4a5a5c;
   }
-
-  .cgm-popup__contact {
-    margin: 0 0 10px;
-    font-size: 12px;
-    line-height: 1.4;
-    color: #4a5a5c;
-  }
-
-  .cgm-popup__contact a {
-    color: #1f7a5c;
-  }
-
+  
   .cgm-popup__links {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 12px;
   }
-
+  
   .cgm-popup__link {
     display: inline-block;
     font-size: 13px;
@@ -354,50 +419,73 @@
     color: #1f7a5c;
     text-decoration: none;
   }
-
+  
   .cgm-popup__link:hover {
     text-decoration: underline;
   }
-
-  .cgm-popup__link--secondary {
-    color: #4a5a5c;
-    font-weight: 500;
+  
+  /* The card's obvious call to action — a real button, not just another
+     link sitting among Website/Facebook/etc. */
+  .cgm-popup__cta {
+    display: block;
+    margin-top: 12px;
+    padding: 10px 14px;
+    background: #1f7a5c;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+    border-radius: 6px;
+    transition: background 0.15s ease;
   }
-
+  
+  .cgm-popup__cta:hover {
+    background: #17614a;
+  }
+  
   .cgm-search {
     position: relative;
     margin: 10px 0 0 10px;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
-
+  
   .cgm-search__input {
-    width: 180px;
-    font-size: 13px;
-    padding: 7px 10px;
+    width: 220px;
+    font-size: 14px;
+    padding: 10px 14px;
     border: none;
-    border-radius: 4px;
-    background: rgba(13, 20, 20, 0.55);
-    color: #fff;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    border-radius: 6px;
+    background: #fff;
+    color: #33484a;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
     outline: none;
   }
-
+  
   .cgm-search__input::placeholder {
-    color: rgba(255, 255, 255, 0.75);
+    color: #7c8b8d;
   }
-
+  
   .cgm-search__input:focus {
-    background: rgba(13, 20, 20, 0.75);
     box-shadow: 0 0 0 2px #1f7a5c;
   }
-
+  
+  @media (max-width: 767px) {
+    .cgm-search__input {
+      width: min(260px, calc(100vw - 60px));
+      /* 16px avoids iOS Safari's auto-zoom on focusing a smaller input. */
+      font-size: 16px;
+      padding: 12px 16px;
+    }
+  }
+  
   /* Stacks directly under .cgm-search — both are added as "top-left" map
      controls in that order, and MapLibre stacks same-corner controls in
      the order they're added. Only shown while the sidebar is hidden. */
   .cgm-show-list {
     margin: 8px 0 0 10px;
   }
-
+  
   .cgm-show-list__button {
     font: inherit;
     font-size: 13px;
@@ -410,24 +498,27 @@
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
     cursor: pointer;
   }
-
+  
   .cgm-show-list__button:hover {
     background: rgba(13, 20, 20, 0.75);
   }
-
+  
   .cgm-search__results {
     display: none;
     position: absolute;
     top: calc(100% + 4px);
     left: 0;
-    width: 220px;
+    /* Tracks .cgm-search__input's own width (its only in-flow sibling)
+       automatically, rather than a separate hardcoded value that would
+       drift out of sync with the input's own responsive width above. */
+    width: 100%;
     max-height: 260px;
     overflow-y: auto;
     background: #fff;
     border-radius: 6px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
   }
-
+  
   .cgm-search__result {
     display: block;
     width: 100%;
@@ -439,23 +530,23 @@
     cursor: pointer;
     font: inherit;
   }
-
+  
   .cgm-search__result:last-child {
     border-bottom: none;
   }
-
+  
   .cgm-search__result:hover,
   .cgm-search__result:focus {
     background: #f4faf7;
   }
-
+  
   .cgm-search__result-name {
     display: block;
     font-size: 13px;
     font-weight: 600;
     color: #33484a;
   }
-
+  
   .cgm-search__result-region {
     display: block;
     font-size: 11px;
@@ -465,9 +556,15 @@
 
 <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
 <script>
+  /* NZ Community Groups Map — MapLibre GL init
+     Reads group data from a hidden Webflow CMS Collection List already
+     rendered into the DOM (see README.md), then plots markers with
+     click-to-open popups linking to each group. Safe to inline into a
+     Webflow Embed alongside map.css. */
+  
   (function () {
     var NZ_CENTER = [172.8, -41.3];
-
+  
     function readGroupsFromDOM(listSelector) {
       var items = document.querySelectorAll(listSelector);
       var features = [];
@@ -475,13 +572,13 @@
         var lat = parseFloat(el.dataset.lat);
         var lng = parseFloat(el.dataset.lng);
         if (Number.isNaN(lat) || Number.isNaN(lng)) return;
-
+  
         // Image fields can't be bound to a custom attribute in Webflow, so
         // the logo comes from a real <img> element inside the item instead
         // (see README.md).
         var logoEl = el.querySelector(".group-logo-img");
         var image = logoEl ? logoEl.getAttribute("src") || "" : "";
-
+  
         features.push({
           type: "Feature",
           geometry: { type: "Point", coordinates: [lng, lat] },
@@ -490,8 +587,6 @@
             region: el.dataset.region || "",
             description: el.dataset.description || "",
             image: image,
-            contact: el.dataset.contact || "",
-            email: el.dataset.email || "",
             link: el.dataset.link || "",
             linkLabel: el.dataset.linkLabel || "Website",
             link2: el.dataset.link2 || "",
@@ -503,13 +598,13 @@
       });
       return { type: "FeatureCollection", features: features };
     }
-
+  
     function escapeHTML(str) {
       var div = document.createElement("div");
       div.textContent = str == null ? "" : String(str);
       return div.innerHTML;
     }
-
+  
     // Strips macrons/diacritics so a plain-ASCII search ("wanaka") still
     // matches names that use them ("Wānaka") — common in NZ place names.
     // Built from char codes (rather than a literal regex) so the combining
@@ -519,14 +614,14 @@
       "[" + String.fromCharCode(0x0300) + "-" + String.fromCharCode(0x036f) + "]",
       "g"
     );
-
+  
     function normalizeText(str) {
       return (str || "")
         .normalize("NFD")
         .replace(DIACRITIC_MARKS, "")
         .toLowerCase();
     }
-
+  
     function popupHTML(props, itemBasePath) {
       var logo = props.image
         ? '<img class="cgm-popup__logo" src="' + escapeHTML(props.image) + '" alt="">'
@@ -537,19 +632,7 @@
       var description = props.description
         ? '<p class="cgm-popup__description">' + escapeHTML(props.description) + "</p>"
         : "";
-
-      var contactLine = "";
-      if (props.contact || props.email) {
-        var contactName = props.contact ? escapeHTML(props.contact) : "";
-        var contactEmail = props.email
-          ? '<a href="mailto:' + escapeHTML(props.email) + '">' + escapeHTML(props.email) + "</a>"
-          : "";
-        contactLine =
-          '<p class="cgm-popup__contact">' +
-          [contactName, contactEmail].filter(Boolean).join(" · ") +
-          "</p>";
-      }
-
+  
       var links = "";
       if (props.link) {
         links +=
@@ -576,13 +659,13 @@
           '<a class="cgm-popup__link" href="' + escapeHTML(props.facebook) +
           '" target="_blank" rel="noopener noreferrer">Facebook</a>';
       }
-      if (props.slug && itemBasePath) {
-        links +=
-          '<a class="cgm-popup__link cgm-popup__link--secondary" href="' +
-          escapeHTML(itemBasePath + props.slug) +
-          '">View community page →</a>';
-      }
-
+  
+      // The obvious call to action on the card — its own full-width button
+      // below the secondary links, not just another link lost among them.
+      var cta = props.slug && itemBasePath
+        ? '<a class="cgm-popup__cta" href="' + escapeHTML(itemBasePath + props.slug) + '">View community page →</a>'
+        : "";
+  
       return (
         '<div class="cgm-popup">' +
         '<div class="cgm-popup__header">' +
@@ -591,18 +674,26 @@
         region +
         "</div></div>" +
         description +
-        contactLine +
         (links ? '<div class="cgm-popup__links">' + links + "</div>" : "") +
+        cta +
         "</div>"
       );
     }
-
+  
     function createMarkerEl(name) {
       var el = document.createElement("div");
       el.className = "cgm-marker";
       // el (.cgm-marker) is the element MapLibre owns and positions — it
-      // must carry NO styling of our own (see the CSS comment above for
-      // why). All real styling/position lives on the inner wrapper.
+      // must carry NO styling of our own at all, not even `position`.
+      // MapLibre's own stylesheet sets `.maplibregl-marker { position:
+      // absolute }` on this same element (via a class it adds); if our
+      // CSS also targets `.cgm-marker` with a `position` rule, cascade
+      // order (not intent) decides which wins, and if ours does, the
+      // marker stops being absolutely positioned, gets treated as a
+      // normal in-flow block box that stretches to the map's full width,
+      // and MapLibre's `translate(-50%, ...)` centering math — computed
+      // against that wrong width — throws the marker far off to one side.
+      // So all real styling/position lives on this inner wrapper instead.
       // Pin tip sits exactly at the bottom-center of the 28x38 box (14, 38),
       // lining up precisely with the marker's `anchor: "bottom"`.
       el.innerHTML =
@@ -615,23 +706,26 @@
         "</div>";
       return el;
     }
-
-    // Flies to an entry's marker and opens its popup. Shared by the search
-    // box and the sidebar list so both behave identically. scrollToMap is
-    // true for the sidebar list, where on mobile the list sits below the
-    // map and selecting an item should bring the map (and the popup that
-    // just opened on it) back into view.
-    function focusEntry(map, entry, scrollToMap) {
+  
+    // Flies to an entry's marker and selects it (via onSelect — see
+    // showGroupDetail() in initCommunityGroupsMap(), which opens the
+    // floating popup on desktop or the mobile detail card on mobile).
+    // Shared by the search box and the sidebar list so both behave
+    // identically. scrollToMap is true for the sidebar list, so on mobile
+    // — where the list/card overlays the map rather than sitting beside
+    // it — selecting an item still brings the whole embed back into view
+    // within the host page.
+    function focusEntry(map, entry, scrollToMap, onSelect) {
       map.flyTo({
         center: entry.feature.geometry.coordinates,
         zoom: Math.max(map.getZoom(), 11)
       });
-      entry.marker.togglePopup();
+      if (onSelect) onSelect(entry);
       if (scrollToMap) {
         map.getContainer().scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
     }
-
+  
     // ---- Name-label collision handling -------------------------------
     // MapLibre symbol layers get this for free (text-allow-overlap: false),
     // but that requires a glyphs/font server for text rendering, which
@@ -641,27 +735,27 @@
     // unless it would overlap an already-shown label or another pin. No
     // clustering — every pin always stays visible, only its text label
     // toggles, and more labels naturally fit as you zoom in.
-
+  
     function rectsOverlap(a, b) {
       return !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
     }
-
+  
     function updateLabelVisibility(entries) {
       var pinRects = entries.map(function (e) {
         return e.pinEl.getBoundingClientRect();
       });
       var acceptedRects = [];
-
+  
       entries.forEach(function (entry, i) {
         var rect = entry.labelEl.getBoundingClientRect();
-
+  
         var overlapsPin = pinRects.some(function (pinRect, j) {
           return j !== i && rectsOverlap(rect, pinRect);
         });
         var overlapsLabel = !overlapsPin && acceptedRects.some(function (r) {
           return rectsOverlap(rect, r);
         });
-
+  
         if (!overlapsPin && !overlapsLabel) {
           entry.labelEl.style.visibility = "visible";
           acceptedRects.push(rect);
@@ -670,7 +764,7 @@
         }
       });
     }
-
+  
     function watchLabelCollisions(map, entries) {
       var pending = null;
       function schedule() {
@@ -684,55 +778,55 @@
       map.on("zoom", schedule);
       schedule();
     }
-
+  
     // ---- Search control -------------------------------------------------
-
-    function createSearchControl(map, entries) {
+  
+    function createSearchControl(map, entries, onSelect) {
       var container = document.createElement("div");
       container.className = "maplibregl-ctrl cgm-search";
-
+  
       var input = document.createElement("input");
       input.type = "text";
       input.className = "cgm-search__input";
       input.placeholder = "Search groups…";
       input.setAttribute("aria-label", "Search community groups");
-
+  
       var results = document.createElement("div");
       results.className = "cgm-search__results";
-
+  
       container.appendChild(input);
       container.appendChild(results);
-
+  
       function clearResults() {
         results.innerHTML = "";
         results.style.display = "none";
       }
-
+  
       function selectEntry(entry) {
-        focusEntry(map, entry);
+        focusEntry(map, entry, false, onSelect);
         input.value = entry.feature.properties.name;
         clearResults();
         input.blur();
       }
-
+  
       input.addEventListener("input", function () {
         var query = normalizeText(input.value.trim());
         if (!query) {
           clearResults();
           return;
         }
-
+  
         var matches = entries
           .filter(function (entry) {
             return entry.searchText.indexOf(query) !== -1;
           })
           .slice(0, 8);
-
+  
         if (!matches.length) {
           clearResults();
           return;
         }
-
+  
         results.innerHTML = "";
         matches.forEach(function (entry) {
           var props = entry.feature.properties;
@@ -751,7 +845,7 @@
         });
         results.style.display = "block";
       });
-
+  
       input.addEventListener("keydown", function (evt) {
         if (evt.key === "Enter") {
           var first = results.querySelector(".cgm-search__result");
@@ -761,11 +855,11 @@
           input.blur();
         }
       });
-
+  
       document.addEventListener("click", function (evt) {
         if (!container.contains(evt.target)) clearResults();
       });
-
+  
       return {
         onAdd: function () {
           return container;
@@ -775,63 +869,94 @@
         }
       };
     }
-
+  
     // ---- Sidebar list -----------------------------------------------------
     // Wraps the map container in a layout with a collapsible list beside it
-    // (below it on mobile, via the CSS above). Restructures the DOM itself
-    // so the Embed only ever needs the one plain map <div>.
-
+    // (below it on mobile, via CSS — see map.css). Restructures the DOM
+    // itself so the Webflow embed only ever needs the one plain map <div>.
+    //
+    // On mobile only, the sidebar also has a second view — one group's
+    // card, full-width, in place of the list — toggled via the
+    // .showing-detail class on .cgm-sidebar (see showGroupDetail()/
+    // showGroupList() in initCommunityGroupsMap(); the CSS for this swap
+    // is scoped to the mobile media query in map.css, so on desktop these
+    // elements exist but never show — desktop keeps the floating popup).
+  
     function buildSidebarLayout(mapContainer) {
       var layout = document.createElement("div");
       layout.className = "cgm-layout";
-
+  
       var sidebar = document.createElement("div");
       sidebar.className = "cgm-sidebar";
-
+  
       var header = document.createElement("div");
       header.className = "cgm-sidebar__header";
-
+  
       var title = document.createElement("span");
       title.className = "cgm-sidebar__title";
       title.textContent = "Community Groups";
-
+  
       var closeBtn = document.createElement("button");
       closeBtn.type = "button";
       closeBtn.className = "cgm-sidebar__close";
       closeBtn.setAttribute("aria-label", "Hide group list");
       closeBtn.innerHTML = "✕";
-
+  
       header.appendChild(title);
       header.appendChild(closeBtn);
-
+  
       var list = document.createElement("ul");
       list.className = "cgm-sidebar__list";
-
+  
+      var detail = document.createElement("div");
+      detail.className = "cgm-sidebar__detail";
+  
+      var backBtn = document.createElement("button");
+      backBtn.type = "button";
+      backBtn.className = "cgm-sidebar__back";
+      backBtn.innerHTML = "← All groups";
+  
+      var detailBody = document.createElement("div");
+      detailBody.className = "cgm-sidebar__detail-body";
+  
+      detail.appendChild(backBtn);
+      detail.appendChild(detailBody);
+  
       sidebar.appendChild(header);
       sidebar.appendChild(list);
-
+      sidebar.appendChild(detail);
+  
       mapContainer.parentNode.insertBefore(layout, mapContainer);
       layout.appendChild(sidebar);
       layout.appendChild(mapContainer);
-
-      return { root: layout, sidebar: sidebar, title: title, closeBtn: closeBtn, list: list };
+  
+      return {
+        root: layout,
+        sidebar: sidebar,
+        title: title,
+        closeBtn: closeBtn,
+        list: list,
+        detail: detail,
+        detailBody: detailBody,
+        backBtn: backBtn
+      };
     }
-
+  
     // A plain button, added as a map control (stacks under the search box
     // in the "top-left" corner automatically since both are added there).
     // Only visible while the sidebar is hidden.
     function createShowListControl(onClick) {
       var container = document.createElement("div");
       container.className = "maplibregl-ctrl cgm-show-list";
-
+  
       var button = document.createElement("button");
       button.type = "button";
       button.className = "cgm-show-list__button";
       button.textContent = "Show group list";
       button.addEventListener("click", onClick);
-
+  
       container.appendChild(button);
-
+  
       return {
         onAdd: function () {
           return container;
@@ -842,7 +967,7 @@
         element: container
       };
     }
-
+  
     // Keeps the map canvas in sync while .cgm-sidebar's width/max-height
     // CSS-transitions open or closed — map.resize() only reads the
     // container's CURRENT size, so it has to be called repeatedly across
@@ -856,23 +981,23 @@
       }
       requestAnimationFrame(tick);
     }
-
-    // Looks a few levels up from .cgm-layout for the nearest ancestor
-    // with an explicit `max-height` (e.g. a div you've wrapped this
-    // embed in, with `max-height: 70vh; overflow: hidden`) — that's
-    // what .cgm-layout should fill on mobile, where the map needs to
-    // fill that whole element rather than sharing it with the list.
+  
+    // Looks a few levels up from .cgm-layout for the nearest ancestor with
+    // an explicit `max-height` (e.g. a div you've wrapped this embed in,
+    // with `max-height: 70vh; overflow: hidden`) — that's what .cgm-layout
+    // should fill on mobile, where the map needs to fill that whole
+    // element rather than sharing it with the list.
     //
     // Only `max-height` is usable here, not `height`: getComputedStyle()
-    // always returns a resolved pixel number for `height`, even when
-    // the developer never set one — for an unstyled element that's just
-    // auto-sized to fit its content (e.g. Webflow's own Embed wrapper
-    // div, or a plain page wrapper with no height rule at all), that
-    // number is simply whatever it rendered at, indistinguishable from
-    // a real constraint. `max-height` doesn't have that ambiguity — it
-    // computes to the literal keyword `"none"` when unset, so a length
-    // here always means the developer actually set one, however many
-    // unstyled wrapper levels sit between it and .cgm-layout.
+    // always returns a resolved pixel number for `height`, even when the
+    // developer never set one — for an unstyled element that's just
+    // auto-sized to fit its content (e.g. Webflow's own Embed wrapper div,
+    // or a plain page wrapper with no height rule at all), that number is
+    // simply whatever it rendered at, indistinguishable from a real
+    // constraint. `max-height` doesn't have that ambiguity — it computes
+    // to the literal keyword `"none"` when unset, so a length here always
+    // means the developer actually set one, however many unstyled wrapper
+    // levels sit between it and .cgm-layout.
     function findWrapperMaxHeightPx(startEl, maxLevels) {
       var node = startEl.parentElement;
       var found = null;
@@ -883,46 +1008,46 @@
       }
       return found;
     }
-
+  
     // Applies that detected height to .cgm-layout so map.css's mobile
-    // overlay layout (map fills .cgm-layout, list overlays on top of
-    // it) actually fills the wrapper div rather than map.css's own 70vh
-    // fallback, which only matches by coincidence. Re-run on resize
-    // since a wrapper sized in vh moves with the viewport, and on
-    // desktop this just clears back to that CSS fallback if nothing
-    // overrides it, so one code path covers both breakpoints.
+    // overlay layout (map fills .cgm-layout, list overlays on top of it)
+    // actually fills the wrapper div rather than map.css's own 70vh
+    // fallback, which only matches by coincidence. Re-run on resize since
+    // a wrapper sized in vh moves with the viewport, and on desktop this
+    // just clears back to that CSS fallback if nothing overrides it, so
+    // one code path covers both breakpoints.
     function syncLayoutHeight(layout) {
       var px = findWrapperMaxHeightPx(layout, 6);
       layout.style.height = px ? px + "px" : "";
     }
-
+  
     function initCommunityGroupsMap(options) {
       var opts = Object.assign(
         {
           containerId: "community-groups-map",
           dataSelector: ".group-item",
           // Base path for each group's own page on your Webflow site,
-          // e.g. "/communities/" + slug. Set "" to hide this link.
+          // e.g. "/communities/" + slug. Set this to match your real
+          // Collection Page URL, or "" to hide this link entirely.
           itemBasePath: "/communities/",
           // Requires holding Ctrl/⌘ to scroll-zoom, so scrolling the page
           // past the map doesn't hijack the scroll. Set false to restore
           // plain scroll-to-zoom (e.g. for a page where the map is the
           // main focus rather than embedded in a long scroll).
           cooperativeGestures: true,
-          // Whether the group list sidebar starts open. Set false to
-          // start with it hidden and only the "Show group list" button
-          // visible.
+          // Whether the group list sidebar starts open. Set false to start
+          // with it hidden and only the "Show group list" button visible.
           showListByDefault: true
         },
         options || {}
       );
-
+  
       var container = document.getElementById(opts.containerId);
       if (!container || typeof maplibregl === "undefined") return null;
-
+  
       var layout = buildSidebarLayout(container);
       syncLayoutHeight(layout.root);
-
+  
       var map = new maplibregl.Map({
         container: opts.containerId,
         style: {
@@ -959,23 +1084,29 @@
         // Override via the cooperativeGestures option.
         cooperativeGestures: opts.cooperativeGestures
       });
-
-      // Re-detect the wrapper height on resize (a vh-based wrapper
-      // moves with the viewport) and keep the map's own canvas in sync
-      // with it.
+  
+      // Re-detect the wrapper height on resize (a vh-based wrapper moves
+      // with the viewport) and keep the map's own canvas in sync with it.
       window.addEventListener("resize", function () {
         syncLayoutHeight(layout.root);
         map.resize();
       });
-
+  
       map.on("load", function () {
         var geojson = readGroupsFromDOM(opts.dataSelector);
         if (!geojson.features.length) return;
-
-        // Only one popup open (and one sidebar item highlighted) at a time —
-        // opening a new one closes/unhighlights whatever was previously
-        // open, regardless of how it was opened (marker click, search, or
-        // the sidebar list).
+  
+        // Alphabetical, so a visitor who already knows a group's name can
+        // find it quickly in the list rather than hunting through
+        // whatever order the CMS/DOM happened to provide.
+        geojson.features.sort(function (a, b) {
+          return a.properties.name.localeCompare(b.properties.name, undefined, { sensitivity: "base" });
+        });
+  
+        // Only one popup/card open (and one sidebar item highlighted) at a
+        // time — selecting a new one closes/unhighlights whatever was
+        // previously open, regardless of how it was opened (marker click,
+        // search, or the sidebar list).
         var openPopup = null;
         var activeListItem = null;
         function setActiveListItem(el) {
@@ -983,10 +1114,40 @@
           if (el) el.classList.add("cgm-sidebar__item--active");
           activeListItem = el;
         }
-
+  
+        // The single "a group got selected" entry point — every path
+        // (marker click, list click, search) goes through this, not
+        // straight to marker.togglePopup(), so desktop/mobile only ever
+        // need to branch in this one place. Desktop keeps the existing
+        // floating popup; mobile shows the same card content full-width
+        // at the bottom of the map instead (the popup would be easy to
+        // miss there, cramped against a small map). setSidebarVisible is
+        // a function declaration further down this same scope, so it's
+        // hoisted and safe to reference here.
+        function showGroupDetail(entry) {
+          if (window.matchMedia("(max-width: 767px)").matches) {
+            layout.detailBody.innerHTML = popupHTML(entry.feature.properties, opts.itemBasePath);
+            layout.sidebar.classList.add("showing-detail");
+            setActiveListItem(entry.listItemEl);
+            setSidebarVisible(true);
+          } else {
+            entry.marker.togglePopup();
+          }
+        }
+  
+        // Swaps the sidebar back to the full list — the "← All groups"
+        // button inside the mobile card, and also the "Community Groups"
+        // title (see its click handler below), call this.
+        function showGroupList() {
+          layout.sidebar.classList.remove("showing-detail");
+          setActiveListItem(null);
+        }
+  
+        layout.backBtn.addEventListener("click", showGroupList);
+  
         var entries = geojson.features.map(function (feature) {
           var entry = { feature: feature };
-
+  
           // focusAfterOpen: false — MapLibre's default (true) auto-focuses
           // the popup's first focusable element (usually a link) as soon as
           // it opens, and the browser's default focus behavior scrolls that
@@ -1011,21 +1172,23 @@
             openPopup = popup;
             setActiveListItem(entry.listItemEl);
           });
-
+  
           var el = createMarkerEl(feature.properties.name);
           var marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
             .setLngLat(feature.geometry.coordinates)
             .setPopup(popup)
             .addTo(map);
-
+  
           // Attached explicitly rather than relying on the library's own
           // marker-click-to-popup binding, which doesn't fire reliably
-          // across MapLibre versions.
+          // across MapLibre versions. Doesn't fly/recenter — the marker's
+          // already visible and clicked, so only the popup/card needs to
+          // update.
           el.addEventListener("click", function (evt) {
             evt.stopPropagation();
-            marker.togglePopup();
+            showGroupDetail(entry);
           });
-
+  
           var listItemButton = document.createElement("button");
           listItemButton.type = "button";
           listItemButton.className = "cgm-sidebar__item";
@@ -1035,55 +1198,58 @@
               ? '<span class="cgm-sidebar__item-region">' + escapeHTML(feature.properties.region) + "</span>"
               : "");
           listItemButton.addEventListener("click", function () {
-            focusEntry(map, entry, true);
+            focusEntry(map, entry, true, showGroupDetail);
           });
           var listItem = document.createElement("li");
           listItem.appendChild(listItemButton);
           layout.list.appendChild(listItem);
-
+  
           entry.marker = marker;
           entry.pinEl = el.querySelector(".cgm-marker__pin");
           entry.labelEl = el.querySelector(".cgm-marker__label");
           entry.listItemEl = listItemButton;
           entry.searchText = normalizeText(feature.properties.name + " " + feature.properties.region);
-
+  
           return entry;
         });
-
-        // Zooms/pans back out to fit every marker — same as the initial
-        // view, but animated since this one's a deliberate user action.
-        // fitToMarkers is a function declaration further down this same
-        // scope, so it's hoisted and safe to reference here.
+  
+        // Zooms/pans back out to fit every marker (animated, since this
+        // one's a deliberate user action, unlike the instant initial fit)
+        // and swaps the mobile card back to the full list — acts like a
+        // "home" control. fitToMarkers is a function declaration further
+        // down this same scope, so it's hoisted and safe to reference here.
         layout.title.addEventListener("click", function () {
           fitToMarkers({ duration: 1000 });
+          showGroupList();
         });
-
+  
         watchLabelCollisions(map, entries);
-        map.addControl(createSearchControl(map, entries), "top-left");
-
+        map.addControl(createSearchControl(map, entries, showGroupDetail), "top-left");
+  
         // Added after the search control so it stacks directly below it in
         // the top-left corner. Only shown while the sidebar is hidden.
         var showListControl = createShowListControl(function () {
+          showGroupList();
           setSidebarVisible(true);
         });
         map.addControl(showListControl, "top-left");
-
+  
         function setSidebarVisible(visible) {
           layout.sidebar.classList.toggle("is-hidden", !visible);
           showListControl.element.style.display = visible ? "none" : "";
           animateMapResize(map, 260);
         }
-
+  
         // Set directly (no animation) for the starting state — the resize
         // loop is for user-triggered toggles after the map already has a
         // settled size, not the very first layout.
         layout.sidebar.classList.toggle("is-hidden", !opts.showListByDefault);
         showListControl.element.style.display = opts.showListByDefault ? "none" : "";
-
+  
         layout.closeBtn.addEventListener("click", function () {
           setSidebarVisible(false);
         });
-
+  
         // fitOptions lets callers opt into an animated transition (the
         // title click, so "zoom out to show everyone" is visibly a zoom);
         // internal calls (initial load, the resize-observer correction
@@ -1099,9 +1265,9 @@
             Object.assign({ padding: 60, maxZoom: 12, duration: 0 }, fitOptions || {})
           );
         }
-
+  
         fitToMarkers();
-
+  
         // On a CMS page, the container isn't always at its final size the
         // instant the map's own "load" event fires — page-load animations,
         // web fonts, and images above the map can still shift layout. If
@@ -1120,9 +1286,10 @@
           }, 3000);
         }
       });
-
+  
       return map;
     }
+  
 
     initCommunityGroupsMap({
       // Adjust to match your real Collection Page URL for Communities

@@ -29,8 +29,6 @@
           region: el.dataset.region || "",
           description: el.dataset.description || "",
           image: image,
-          contact: el.dataset.contact || "",
-          email: el.dataset.email || "",
           link: el.dataset.link || "",
           linkLabel: el.dataset.linkLabel || "Website",
           link2: el.dataset.link2 || "",
@@ -77,18 +75,6 @@
       ? '<p class="cgm-popup__description">' + escapeHTML(props.description) + "</p>"
       : "";
 
-    var contactLine = "";
-    if (props.contact || props.email) {
-      var contactName = props.contact ? escapeHTML(props.contact) : "";
-      var contactEmail = props.email
-        ? '<a href="mailto:' + escapeHTML(props.email) + '">' + escapeHTML(props.email) + "</a>"
-        : "";
-      contactLine =
-        '<p class="cgm-popup__contact">' +
-        [contactName, contactEmail].filter(Boolean).join(" · ") +
-        "</p>";
-    }
-
     var links = "";
     if (props.link) {
       links +=
@@ -115,12 +101,12 @@
         '<a class="cgm-popup__link" href="' + escapeHTML(props.facebook) +
         '" target="_blank" rel="noopener noreferrer">Facebook</a>';
     }
-    if (props.slug && itemBasePath) {
-      links +=
-        '<a class="cgm-popup__link cgm-popup__link--secondary" href="' +
-        escapeHTML(itemBasePath + props.slug) +
-        '">View community page →</a>';
-    }
+
+    // The obvious call to action on the card — its own full-width button
+    // below the secondary links, not just another link lost among them.
+    var cta = props.slug && itemBasePath
+      ? '<a class="cgm-popup__cta" href="' + escapeHTML(itemBasePath + props.slug) + '">View community page →</a>'
+      : "";
 
     return (
       '<div class="cgm-popup">' +
@@ -130,8 +116,8 @@
       region +
       "</div></div>" +
       description +
-      contactLine +
       (links ? '<div class="cgm-popup__links">' + links + "</div>" : "") +
+      cta +
       "</div>"
     );
   }
@@ -163,17 +149,20 @@
     return el;
   }
 
-  // Flies to an entry's marker and opens its popup. Shared by the search
-  // box and the sidebar list so both behave identically. scrollToMap is
-  // true for the sidebar list, where on mobile the list sits below the
-  // map and selecting an item should bring the map (and the popup that
-  // just opened on it) back into view.
-  function focusEntry(map, entry, scrollToMap) {
+  // Flies to an entry's marker and selects it (via onSelect — see
+  // showGroupDetail() in initCommunityGroupsMap(), which opens the
+  // floating popup on desktop or the mobile detail card on mobile).
+  // Shared by the search box and the sidebar list so both behave
+  // identically. scrollToMap is true for the sidebar list, so on mobile
+  // — where the list/card overlays the map rather than sitting beside
+  // it — selecting an item still brings the whole embed back into view
+  // within the host page.
+  function focusEntry(map, entry, scrollToMap, onSelect) {
     map.flyTo({
       center: entry.feature.geometry.coordinates,
       zoom: Math.max(map.getZoom(), 11)
     });
-    entry.marker.togglePopup();
+    if (onSelect) onSelect(entry);
     if (scrollToMap) {
       map.getContainer().scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
@@ -234,7 +223,7 @@
 
   // ---- Search control -------------------------------------------------
 
-  function createSearchControl(map, entries) {
+  function createSearchControl(map, entries, onSelect) {
     var container = document.createElement("div");
     container.className = "maplibregl-ctrl cgm-search";
 
@@ -256,7 +245,7 @@
     }
 
     function selectEntry(entry) {
-      focusEntry(map, entry);
+      focusEntry(map, entry, false, onSelect);
       input.value = entry.feature.properties.name;
       clearResults();
       input.blur();
@@ -327,6 +316,13 @@
   // Wraps the map container in a layout with a collapsible list beside it
   // (below it on mobile, via CSS — see map.css). Restructures the DOM
   // itself so the Webflow embed only ever needs the one plain map <div>.
+  //
+  // On mobile only, the sidebar also has a second view — one group's
+  // card, full-width, in place of the list — toggled via the
+  // .showing-detail class on .cgm-sidebar (see showGroupDetail()/
+  // showGroupList() in initCommunityGroupsMap(); the CSS for this swap
+  // is scoped to the mobile media query in map.css, so on desktop these
+  // elements exist but never show — desktop keeps the floating popup).
 
   function buildSidebarLayout(mapContainer) {
     var layout = document.createElement("div");
@@ -354,14 +350,38 @@
     var list = document.createElement("ul");
     list.className = "cgm-sidebar__list";
 
+    var detail = document.createElement("div");
+    detail.className = "cgm-sidebar__detail";
+
+    var backBtn = document.createElement("button");
+    backBtn.type = "button";
+    backBtn.className = "cgm-sidebar__back";
+    backBtn.innerHTML = "← All groups";
+
+    var detailBody = document.createElement("div");
+    detailBody.className = "cgm-sidebar__detail-body";
+
+    detail.appendChild(backBtn);
+    detail.appendChild(detailBody);
+
     sidebar.appendChild(header);
     sidebar.appendChild(list);
+    sidebar.appendChild(detail);
 
     mapContainer.parentNode.insertBefore(layout, mapContainer);
     layout.appendChild(sidebar);
     layout.appendChild(mapContainer);
 
-    return { root: layout, sidebar: sidebar, title: title, closeBtn: closeBtn, list: list };
+    return {
+      root: layout,
+      sidebar: sidebar,
+      title: title,
+      closeBtn: closeBtn,
+      list: list,
+      detail: detail,
+      detailBody: detailBody,
+      backBtn: backBtn
+    };
   }
 
   // A plain button, added as a map control (stacks under the search box
@@ -518,10 +538,17 @@
       var geojson = readGroupsFromDOM(opts.dataSelector);
       if (!geojson.features.length) return;
 
-      // Only one popup open (and one sidebar item highlighted) at a time —
-      // opening a new one closes/unhighlights whatever was previously
-      // open, regardless of how it was opened (marker click, search, or
-      // the sidebar list).
+      // Alphabetical, so a visitor who already knows a group's name can
+      // find it quickly in the list rather than hunting through
+      // whatever order the CMS/DOM happened to provide.
+      geojson.features.sort(function (a, b) {
+        return a.properties.name.localeCompare(b.properties.name, undefined, { sensitivity: "base" });
+      });
+
+      // Only one popup/card open (and one sidebar item highlighted) at a
+      // time — selecting a new one closes/unhighlights whatever was
+      // previously open, regardless of how it was opened (marker click,
+      // search, or the sidebar list).
       var openPopup = null;
       var activeListItem = null;
       function setActiveListItem(el) {
@@ -529,6 +556,36 @@
         if (el) el.classList.add("cgm-sidebar__item--active");
         activeListItem = el;
       }
+
+      // The single "a group got selected" entry point — every path
+      // (marker click, list click, search) goes through this, not
+      // straight to marker.togglePopup(), so desktop/mobile only ever
+      // need to branch in this one place. Desktop keeps the existing
+      // floating popup; mobile shows the same card content full-width
+      // at the bottom of the map instead (the popup would be easy to
+      // miss there, cramped against a small map). setSidebarVisible is
+      // a function declaration further down this same scope, so it's
+      // hoisted and safe to reference here.
+      function showGroupDetail(entry) {
+        if (window.matchMedia("(max-width: 767px)").matches) {
+          layout.detailBody.innerHTML = popupHTML(entry.feature.properties, opts.itemBasePath);
+          layout.sidebar.classList.add("showing-detail");
+          setActiveListItem(entry.listItemEl);
+          setSidebarVisible(true);
+        } else {
+          entry.marker.togglePopup();
+        }
+      }
+
+      // Swaps the sidebar back to the full list — the "← All groups"
+      // button inside the mobile card, and also the "Community Groups"
+      // title (see its click handler below), call this.
+      function showGroupList() {
+        layout.sidebar.classList.remove("showing-detail");
+        setActiveListItem(null);
+      }
+
+      layout.backBtn.addEventListener("click", showGroupList);
 
       var entries = geojson.features.map(function (feature) {
         var entry = { feature: feature };
@@ -566,10 +623,12 @@
 
         // Attached explicitly rather than relying on the library's own
         // marker-click-to-popup binding, which doesn't fire reliably
-        // across MapLibre versions.
+        // across MapLibre versions. Doesn't fly/recenter — the marker's
+        // already visible and clicked, so only the popup/card needs to
+        // update.
         el.addEventListener("click", function (evt) {
           evt.stopPropagation();
-          marker.togglePopup();
+          showGroupDetail(entry);
         });
 
         var listItemButton = document.createElement("button");
@@ -581,7 +640,7 @@
             ? '<span class="cgm-sidebar__item-region">' + escapeHTML(feature.properties.region) + "</span>"
             : "");
         listItemButton.addEventListener("click", function () {
-          focusEntry(map, entry, true);
+          focusEntry(map, entry, true, showGroupDetail);
         });
         var listItem = document.createElement("li");
         listItem.appendChild(listItemButton);
@@ -596,20 +655,23 @@
         return entry;
       });
 
-      // Zooms/pans back out to fit every marker — same as the initial
-      // view, but animated since this one's a deliberate user action.
-      // fitToMarkers is a function declaration further down this same
-      // scope, so it's hoisted and safe to reference here.
+      // Zooms/pans back out to fit every marker (animated, since this
+      // one's a deliberate user action, unlike the instant initial fit)
+      // and swaps the mobile card back to the full list — acts like a
+      // "home" control. fitToMarkers is a function declaration further
+      // down this same scope, so it's hoisted and safe to reference here.
       layout.title.addEventListener("click", function () {
         fitToMarkers({ duration: 1000 });
+        showGroupList();
       });
 
       watchLabelCollisions(map, entries);
-      map.addControl(createSearchControl(map, entries), "top-left");
+      map.addControl(createSearchControl(map, entries, showGroupDetail), "top-left");
 
       // Added after the search control so it stacks directly below it in
       // the top-left corner. Only shown while the sidebar is hidden.
       var showListControl = createShowListControl(function () {
+        showGroupList();
         setSidebarVisible(true);
       });
       map.addControl(showListControl, "top-left");

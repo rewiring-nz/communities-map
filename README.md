@@ -1,11 +1,12 @@
 # NZ Community Groups Map
 
 A satellite-style MapLibre GL map for community groups across New Zealand,
-paired with a collapsible list of every group (left of the map on
-desktop, below it on mobile). Clicking a marker or a list entry opens a
-popup with the group's name, region, a short description, logo, contact
-info, and links to the group's page and socials — and the list stays in
-sync, highlighting whichever group's popup is currently open. No API keys
+paired with an alphabetical, collapsible list of every group (left of the
+map on desktop, below it on mobile). Clicking a marker or a list entry
+opens a popup with the group's name, region, a short description, logo,
+and links to the group's socials — with "View community page" as the
+card's obvious call-to-action button — and the list stays in sync,
+highlighting whichever group's popup is currently open. No API keys
 required — the basemap uses free Esri World Imagery tiles.
 
 **Why `.cgm-marker` has no styling of its own — read this before touching
@@ -68,6 +69,15 @@ pointing at a different site (cross-origin), so this only works when the
 whole thing lives inside Webflow's own page as native Embed/Collection List
 elements.
 
+**If a marker looks like it's in the wrong spot** (e.g. on the property
+next door instead of the actual building), the map is very likely
+rendering exactly the Lat/Lng in that CMS item — markers are placed
+using the coordinate as given, with no rounding or approximation. The
+fix is a more precise coordinate for that item: open Google Maps,
+right-click exactly on the correct building, and the coordinates shown
+at the top of the context menu can be copied straight into the CMS
+item's Lat/Long fields.
+
 ## Sidebar list
 
 The Embed's HTML is just the one plain `<div id="community-groups-map">` —
@@ -77,13 +87,26 @@ don't add anything extra to the Webflow page for this.
 
 - **Desktop** (`≥768px`): list on the left, map on the right, both the
   same height (`.cgm-layout { height: 70vh }` by default — see the
-  height-detection note below).
+  height-detection note below). Selecting a group (marker, list, or
+  search) opens the familiar small floating popup next to its marker.
 - **Mobile** (`<768px`, matching Webflow's own "Mobile landscape"
   breakpoint): the map fills the *entire* layout, and the list is an
   overlay docked to the bottom that grows up from the bottom edge when
   shown (internally scrollable, capped at `max-height: 60%` of the
   layout) rather than a second element stacked below the map — so the
-  map's own size never changes as the list opens/closes.
+  map's own size never changes as the list opens/closes. **Selecting a
+  group here swaps that same overlay to a full-width card for that
+  group** instead of opening the floating popup — a small popup crowded
+  against a small map is easy to miss on a phone. A **"← All groups"**
+  link stays pinned at the top of the card (even as its content scrolls)
+  to get back to the list; the "Community Groups" title does the same
+  and also re-fits the map to show every group. Card content is
+  identical to the desktop popup (same `popupHTML()`), just given a
+  white card background of its own so its text — colored for sitting on
+  white — stays readable against the sidebar's green.
+- The list is **alphabetical by name**, so a visitor who already knows
+  which group they're after can find it directly rather than scanning
+  whatever order the CMS happens to provide.
 
 **How the map knows how tall to be.** `.cgm-layout` defaults to
 `height: 70vh` (in `map.css`), but at init `map.js` also looks a few
@@ -164,8 +187,8 @@ from an older version of this file).
 This is built against your actual **Communities** collection
 (`rewiring.nz/communities`). Status as of the current live hidden list:
 Lat/Long, Name, Region, Description, and both Links are already bound and
-working for all published items ✅. Still to add: the Group Logo image,
-Facebook, and contact info.
+working for all published items ✅. Still to add: the Group Logo image
+and Facebook.
 
 **The Image field needs a different technique.** Webflow's Custom
 Attributes panel only accepts scalar fields (text/link/number) — an Image
@@ -195,14 +218,17 @@ Everything else is a Custom Attribute on the Collection Item itself:
 | `data-link2` | Link 2 Url | Second link button (optional) |
 | `data-link2-label` | Link 2 Name | Label for that button |
 | `data-facebook` | Facebook Page URL | Adds a "Facebook" link button |
-| `data-contact` | Primary Contact | Shown as a small contact line in the popup |
-| `data-email` | Key Contact Email Address | Rendered as a `mailto:` link next to the contact name — this exposes the email publicly, so drop this row if that's not wanted |
-| `data-slug` | Slug | Builds a "View community page →" link to `itemBasePath + slug` |
+| `data-slug` | Slug | Builds the card's "View community page →" button, linking to `itemBasePath + slug` |
 
 Fields intentionally left out for now (easy to add later the same way):
 `Group Information` (long rich text — better as a "read more" on the item
 page than crammed into a popup), `Gallery`, `Show Events?`, `Code`,
-`Feature on Regional Report`.
+`Feature on Regional Report`. `Primary Contact` and `Key Contact Email
+Address` were deliberately removed from the card (previously
+`data-contact`/`data-email`) — they made the card harder to scan,
+especially on mobile, and cluttered a card whose main job is getting a
+visitor to "View community page" for the group's own full contact
+details.
 
 ### 2. Add the hidden Collection List
 
@@ -249,8 +275,6 @@ The end result should match the structure in `index.html`:
        data-link2="..."
        data-link2-label="..."
        data-facebook="..."
-       data-contact="..."
-       data-email="..."
        data-slug="...">
     <img class="group-logo-img" src="...">
   </div>
