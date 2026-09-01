@@ -313,7 +313,7 @@
   left: 34px;
   transform: translateY(-50%);
   white-space: nowrap;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
   /* .cgm-marker__inner sets line-height: 0 (to remove the SVG pin's own
      descender gap) — inherited property, so without overriding it here
@@ -324,7 +324,7 @@
   color: #fff;
   background: rgba(0, 0, 0, 0.7);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  padding: 6px 11px;
+  padding: 4px 8px;
   border-radius: 4px;
   pointer-events: none;
 }

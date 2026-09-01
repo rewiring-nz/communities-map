@@ -175,10 +175,7 @@
       flyOptions.padding = { top: 0, bottom: map.getContainer().clientHeight * 0.6, left: 0, right: 0 };
     }
     map.flyTo(flyOptions);
-    // true: told the caller this flyTo already accounted for the mobile
-    // card's padding, so showGroupDetail (see onSelect below) shouldn't
-    // start its own competing recenter on top of it.
-    if (onSelect) onSelect(entry, true);
+    if (onSelect) onSelect(entry);
     if (scrollToMap) {
       map.getContainer().scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
@@ -608,43 +605,22 @@
       }
 
       // The single "a group got selected" entry point — every path
-      // (marker click, list click, search) goes through this, not
-      // straight to marker.togglePopup(), so desktop/mobile only ever
-      // need to branch in this one place. Desktop keeps the existing
-      // floating popup; mobile shows the same card content full-width
-      // at the bottom of the map instead (the popup would be easy to
-      // miss there, cramped against a small map). setSidebarVisible is
-      // a function declaration further down this same scope, so it's
+      // (marker click, list click, search) reaches this via focusEntry()
+      // (see below), which has already flown/zoomed the camera to this
+      // entry (with mobile padding baked in — see focusEntry's own
+      // comment) before calling this. So this only ever needs to update
+      // the popup/card itself, never the camera. Desktop keeps the
+      // existing floating popup; mobile shows the same card content
+      // full-width at the bottom of the map instead (the popup would be
+      // easy to miss there, cramped against a small map). setSidebarVisible
+      // is a function declaration further down this same scope, so it's
       // hoisted and safe to reference here.
-      function showGroupDetail(entry, alreadyPositioned) {
+      function showGroupDetail(entry) {
         if (window.matchMedia("(max-width: 767px)").matches) {
           layout.detailBody.innerHTML = popupHTML(entry.feature.properties, opts.itemBasePath);
           layout.sidebar.classList.add("showing-detail");
           setActiveListItem(entry.listItemEl);
           setSidebarVisible(true);
-
-          // The card covers up to 60% of the map's own height (see
-          // .cgm-sidebar's mobile max-height in map.css) — without this,
-          // a marker that's already centered in the FULL map can end up
-          // hidden behind the card the instant it appears, since the
-          // actually-visible area shrinks to roughly the top 40%.
-          // padding.bottom biases where MapLibre treats "the center" as
-          // being, so the marker ends up centered in that remaining
-          // visible strip instead. Only needed here for a direct marker
-          // click (alreadyPositioned is falsy) — the marker was visible
-          // when tapped, so nothing else moves the camera. When this was
-          // reached via focusEntry() instead (list/search — alreadyPositioned
-          // is true), that flyTo() already carried this same padding;
-          // starting a second animation here would instantly replace it
-          // (MapLibre always swaps to the newest one) and, lacking a zoom
-          // of its own, silently cancel the zoom-in it was doing.
-          if (!alreadyPositioned) {
-            map.easeTo({
-              center: entry.feature.geometry.coordinates,
-              padding: { top: 0, bottom: map.getContainer().clientHeight * 0.6, left: 0, right: 0 },
-              duration: 300
-            });
-          }
         } else {
           entry.marker.togglePopup();
         }
@@ -696,12 +672,14 @@
 
         // Attached explicitly rather than relying on the library's own
         // marker-click-to-popup binding, which doesn't fire reliably
-        // across MapLibre versions. Doesn't fly/recenter — the marker's
-        // already visible and clicked, so only the popup/card needs to
-        // update.
+        // across MapLibre versions. Goes through focusEntry (not straight
+        // to showGroupDetail) so a marker click zooms in too, same as
+        // picking the group from the list or search — a marker tapped at
+        // the zoomed-out overview level should still zoom to street level,
+        // not just open its popup/card in place.
         el.addEventListener("click", function (evt) {
           evt.stopPropagation();
-          showGroupDetail(entry);
+          focusEntry(map, entry, false, showGroupDetail);
         });
 
         // The list shows region rather than group name — group names here

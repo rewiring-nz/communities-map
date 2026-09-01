@@ -199,13 +199,13 @@ top: 16px;
 left: 34px;
 transform: translateY(-50%);
 white-space: nowrap;
-font-size: 14px;
+font-size: 12px;
 font-weight: 600;
 line-height: 1.3;
 color: #fff;
 background: rgba(0, 0, 0, 0.7);
 box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-padding: 6px 11px;
+padding: 4px 8px;
 border-radius: 4px;
 pointer-events: none;
 }
@@ -494,7 +494,7 @@ if (window.matchMedia("(max-width: 767px)").matches) {
 flyOptions.padding = { top: 0, bottom: map.getContainer().clientHeight * 0.6, left: 0, right: 0 };
 }
 map.flyTo(flyOptions);
-if (onSelect) onSelect(entry, true);
+if (onSelect) onSelect(entry);
 if (scrollToMap) {
 map.getContainer().scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -778,19 +778,12 @@ if (activeListItem) activeListItem.classList.remove("cgm-sidebar__item--active")
 if (el) el.classList.add("cgm-sidebar__item--active");
 activeListItem = el;
 }
-function showGroupDetail(entry, alreadyPositioned) {
+function showGroupDetail(entry) {
 if (window.matchMedia("(max-width: 767px)").matches) {
 layout.detailBody.innerHTML = popupHTML(entry.feature.properties, opts.itemBasePath);
 layout.sidebar.classList.add("showing-detail");
 setActiveListItem(entry.listItemEl);
 setSidebarVisible(true);
-if (!alreadyPositioned) {
-map.easeTo({
-center: entry.feature.geometry.coordinates,
-padding: { top: 0, bottom: map.getContainer().clientHeight * 0.6, left: 0, right: 0 },
-duration: 300
-});
-}
 } else {
 entry.marker.togglePopup();
 }
@@ -821,7 +814,7 @@ var marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
 .addTo(map);
 el.addEventListener("click", function (evt) {
 evt.stopPropagation();
-showGroupDetail(entry);
+focusEntry(map, entry, false, showGroupDetail);
 });
 var listItemButton = document.createElement("button");
 listItemButton.type = "button";
