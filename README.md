@@ -111,7 +111,7 @@ wrapping that div in a flex layout and inserting the list beside it. You
 don't add anything extra to the Webflow page for this.
 
 - **Desktop** (`≥768px`): list on the left, map on the right, both the
-  same height (`.cgm-layout { height: 70vh }` by default — see the
+  same height (`.cgm-layout { height: 100% }` by default — see the
   height-detection note below). Selecting a group (marker, list, or
   search) opens the familiar small floating popup next to its marker.
 - **Mobile** (`<768px`, matching Webflow's own "Mobile landscape"
@@ -129,12 +129,17 @@ don't add anything extra to the Webflow page for this.
   identical to the desktop popup (same `popupHTML()`), just given a
   white card background of its own so its text — colored for sitting on
   white — stays readable against the sidebar's green.
-- The list is **alphabetical by name**, so a visitor who already knows
-  which group they're after can find it directly rather than scanning
-  whatever order the CMS happens to provide.
+- The list shows each group's **region**, not its name — most group
+  names are "Electrify \<region\>" boilerplate, so the region alone is
+  more scannable — and is sorted alphabetically by that same region (a
+  group with no region falls back to using its name for both display and
+  sorting). The map's own marker labels still show the full group name;
+  only this list differs. Search (the search box, not the list) still
+  matches and displays by name, since that's what a visitor typing a
+  known group's name is looking for.
 
 **How the map knows how tall to be.** `.cgm-layout` defaults to
-`height: 70vh` (in `map.css`), but at init `map.js` also looks a few
+`height: 100%` (in `map.css`), but at init `map.js` also looks a few
 levels up the DOM from the embed for the nearest ancestor with an
 explicit `max-height` — e.g. a div you've wrapped this embed in with
 `max-height: 70vh; overflow: hidden`, a normal way to give an embedded
@@ -150,7 +155,12 @@ look past the immediate parent, since Webflow's own Embed wrapper div
 (and any other unstyled `<div>`s in between) has no `max-height` of its
 own. Nothing to configure: this runs automatically, and if it doesn't
 find an explicit `max-height` anywhere above the embed, `.cgm-layout`
-just keeps its `70vh` default.
+falls back to plain CSS `height: 100%` — which only actually resolves to
+something if *some* ancestor up the chain has an explicit height (a
+percentage height needs one to compute against); if none of your page's
+wrapper elements do, the map collapses to 0px tall. Give the embed's
+parent (or any ancestor) an explicit `height` or `max-height` to avoid
+that — the same wrapper div mentioned above works for either.
 - The **✕** in the list's header fully hides it — `width: 0` on desktop
   (map reclaims that space), `max-height: 0` on mobile (both animated via
   CSS transition, kept in sync frame-by-frame with `map.resize()` so the

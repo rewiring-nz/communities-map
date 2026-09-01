@@ -27,6 +27,15 @@
     font-size: 13px;
     margin-top: 0;
   }
+  /* .cgm-layout defaults to height: 100% (see map.css), which only
+     resolves to something if an ancestor has an explicit height — this
+     wrapper is that ancestor for the demo page. map.js specifically looks
+     for max-height (not height) a few levels up from the embed; see the
+     "How the map knows how tall to be" note in README.md. */
+  .map-wrapper {
+    max-height: 70vh;
+    overflow: hidden;
+  }
 </style>
 </head>
 <body>
@@ -36,7 +45,9 @@
     Preview only, using the 3 real communities that currently have Lat/Long filled in (Grey Lynn,
     Wairarapa, Wānaka), standing in for the hidden Webflow CMS Collection List. See README.md.
   </p>
-  <div id="community-groups-map" class="cgm-map"></div>
+  <div class="map-wrapper">
+    <div id="community-groups-map" class="cgm-map"></div>
+  </div>
 </div>
 
 <!-- ================================================================

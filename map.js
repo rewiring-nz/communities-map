@@ -584,11 +584,15 @@
       var geojson = readGroupsFromDOM(opts.dataSelector);
       if (!geojson.features.length) return;
 
-      // Alphabetical, so a visitor who already knows a group's name can
-      // find it quickly in the list rather than hunting through
-      // whatever order the CMS/DOM happened to provide.
+      // Alphabetical by region (falling back to name for anything with
+      // no region set) — the list itself shows region, not name (see
+      // listItemButton below), so it needs to sort by the same field or
+      // the order would look random relative to what's actually on screen.
+      function sortKey(f) {
+        return f.properties.region || f.properties.name;
+      }
       geojson.features.sort(function (a, b) {
-        return a.properties.name.localeCompare(b.properties.name, undefined, { sensitivity: "base" });
+        return sortKey(a).localeCompare(sortKey(b), undefined, { sensitivity: "base" });
       });
 
       // Only one popup/card open (and one sidebar item highlighted) at a
@@ -700,14 +704,18 @@
           showGroupDetail(entry);
         });
 
+        // The list shows region rather than group name — group names here
+        // are mostly "Electrify <region>" boilerplate, so the region on
+        // its own is the more scannable, non-redundant label. The map's
+        // own marker labels (createMarkerEl above) still show the full
+        // group name; only this list entry differs.
         var listItemButton = document.createElement("button");
         listItemButton.type = "button";
         listItemButton.className = "cgm-sidebar__item";
         listItemButton.innerHTML =
-          '<span class="cgm-sidebar__item-name">' + escapeHTML(feature.properties.name) + "</span>" +
-          (feature.properties.region
-            ? '<span class="cgm-sidebar__item-region">' + escapeHTML(feature.properties.region) + "</span>"
-            : "");
+          '<span class="cgm-sidebar__item-name">' +
+          escapeHTML(feature.properties.region || feature.properties.name) +
+          "</span>";
         listItemButton.addEventListener("click", function () {
           focusEntry(map, entry, true, showGroupDetail);
         });
