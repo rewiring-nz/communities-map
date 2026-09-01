@@ -38,13 +38,30 @@ marker data are individually "correct."
 and `webflow-embed.html` — no known reason to downgrade, but this wasn't
 actually a version-specific bug; it reproduces on `@4.7.1` too.)
 
+**Why the attribution control is force-collapsed on load.** MapLibre's
+default attribution renders as a small "i" icon once collapsed, but it
+always *starts* expanded as a full text bar — it only auto-collapses once
+the visitor drags the map (`_updateCompactMinimize` is wired to the
+`drag` event only, nothing earlier — this is MapLibre's own behavior, not
+a bug in this map). On a narrow embed that full-width bar sits directly
+on top of the bottom-left search box/list button on mobile (both render
+white, so the overlap isn't even visually obvious) and silently eats taps
+meant for the search box. Fix: `map.js` collapses it itself right after
+the map is constructed (and again as a fallback on `load`, in case the
+control mounts a tick later) by removing the `open` attribute and
+`maplibregl-compact-show` class MapLibre adds — the icon's own
+click-to-expand behavior is untouched, so visitors can still tap it open.
+
 ## Files
 
 - `map.js` / `map.css` — the map logic and styling, split out for local dev.
+  This is the source of truth — edit these, not `webflow-embed.html`.
 - `index.html` — standalone preview with placeholder sample data. Open this
   to test locally, or view it live at the GitHub Pages URL below.
 - `webflow-embed.html` — the same logic/styles inlined into one block,
-  ready to paste into a Webflow Embed element.
+  ready to paste into a Webflow Embed element. **Generated, not hand-edited**
+  — after changing `map.js`/`map.css`, regenerate it with `./gen_embed.sh`
+  (from this directory) rather than copy-pasting by hand.
 
 ## How data flows from Webflow
 
@@ -130,19 +147,31 @@ just keeps its `70vh` default.
   (map reclaims that space), `max-height: 0` on mobile (both animated via
   CSS transition, kept in sync frame-by-frame with `map.resize()` so the
   map doesn't lag behind the animation). A **"Show group list"** button
-  then appears as a map control directly under the search box (added
-  right after it, so it stacks below in the same "top-left" corner) —
-  click it to bring the list back. The button is hidden while the list is
-  already showing.
+  then appears as a map control — click it to bring the list back. The
+  button is hidden while the list is already showing.
+- **Control corner (search box + "Show group list"):** both live in the
+  same map corner, decided once at load and not re-checked on resize —
+  `top-left` on desktop, `bottom-left` on mobile (thumb reach, and it
+  keeps them clear of the map's own name near the top). On mobile the
+  search box is also hidden automatically whenever the list or a card is
+  showing, since it would otherwise render underneath.
 - Clicking a list entry or a marker both call the same `focusEntry()`
-  function — fly to the marker, open its popup, and (list only) scroll the
-  map into view, since on mobile the list sits below it. Only one popup is
-  ever open at a time, and the list keeps its highlighted entry in sync
-  with whichever popup that is, however it was opened (marker, list, or
-  search).
+  function — fly to the marker, open its popup/card, and (list only)
+  scroll the map into view, since on mobile the list sits below it. On
+  mobile, opening a card also biases the fly-to with `padding.bottom`
+  (via `map.easeTo`) equal to the card's own ~60%-of-height cap, so the
+  marker lands in the strip of map still visible *above* the card instead
+  of ending up hidden behind it. Only one popup/card is ever open at a
+  time, and the list keeps its highlighted entry in sync with whichever
+  one that is, however it was opened (marker, list, or search).
 - Set `showListByDefault: false` in the `initCommunityGroupsMap({...})`
   call to start with the list hidden (and the "Show group list" button
-  visible) instead of open.
+  visible) instead of open, on **desktop**. On **mobile** this is a
+  separate option, `showListByDefaultOnMobile` — it defaults to `false`
+  (list starts closed, map first) regardless of `showListByDefault`,
+  since a visitor's first mobile view is usually the map itself, not a
+  scrolling list. Set it to `true` to start with the list open on mobile
+  too.
 - Clicking the **"Community Groups"** header itself re-fits the map to show
   every group (an animated zoom-out, `fitToMarkers({ duration: 1000 })`).
   The header no longer shows a `(N)` count next to it — just the plain

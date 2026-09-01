@@ -308,7 +308,8 @@
       },
       onRemove: function () {
         if (container.parentNode) container.parentNode.removeChild(container);
-      }
+      },
+      element: container
     };
   }
 
@@ -477,9 +478,16 @@
         // plain scroll-to-zoom (e.g. for a page where the map is the
         // main focus rather than embedded in a long scroll).
         cooperativeGestures: true,
-        // Whether the group list sidebar starts open. Set false to start
-        // with it hidden and only the "Show group list" button visible.
-        showListByDefault: true
+        // Whether the group list sidebar starts open, on desktop
+        // (`>=768px`). Set false to start with it hidden and only the
+        // "Show group list" button visible.
+        showListByDefault: true,
+        // Same, but for mobile (`<768px`) specifically — kept separate
+        // from showListByDefault because the list/card there overlays
+        // the map (rather than sitting beside it), so starting it open
+        // means the map itself is the first thing a mobile visitor
+        // sees, not a list covering most of the screen.
+        showListByDefaultOnMobile: false
       },
       options || {}
     );
@@ -524,8 +532,26 @@
       // activates while holding Ctrl/⌘, so normal page scroll passes
       // through undisturbed. (Also requires two fingers to pan on touch.)
       // Override via the cooperativeGestures option.
-      cooperativeGestures: opts.cooperativeGestures
+      cooperativeGestures: opts.cooperativeGestures,
+      // Without this, MapLibre's default attribution control renders as
+      // a full text bar rather than collapsing to just the small "i"
+      // icon — on mobile, wide enough to sit underneath (and block
+      // taps on) the search box in the bottom-left corner.
+      attributionControl: { compact: true }
     });
+
+    // MapLibre's compact attribution starts open (full text bar) no
+    // matter what — it only collapses to the icon once the visitor
+    // drags the map. Collapse it immediately instead; the "i" button's
+    // own native <details>/<summary> toggle still opens it on tap.
+    function collapseAttribution() {
+      var attribEl = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
+      if (attribEl) {
+        attribEl.removeAttribute("open");
+        attribEl.classList.remove("maplibregl-compact-show");
+      }
+    }
+    collapseAttribution();
 
     // Re-detect the wrapper height on resize (a vh-based wrapper moves
     // with the viewport) and keep the map's own canvas in sync with it.
@@ -535,6 +561,10 @@
     });
 
     map.on("load", function () {
+      // Belt-and-braces: if the attribution control mounted after the
+      // synchronous call above ran, catch it here too.
+      collapseAttribution();
+
       var geojson = readGroupsFromDOM(opts.dataSelector);
       if (!geojson.features.length) return;
 
@@ -572,6 +602,27 @@
           layout.sidebar.classList.add("showing-detail");
           setActiveListItem(entry.listItemEl);
           setSidebarVisible(true);
+
+          // The card covers up to 60% of the map's own height (see
+          // .cgm-sidebar's mobile max-height in map.css) — without this,
+          // a marker that's already centered (or that focusEntry() just
+          // flew to center) in the FULL map can end up hidden behind the
+          // card the instant it appears, since the actually-visible area
+          // shrinks to roughly the top 40%. padding.bottom biases where
+          // MapLibre treats "the center" as being, so the marker ends up
+          // centered in that remaining visible strip instead. Runs even
+          // for a plain marker click (which never called focusEntry/
+          // flyTo at all) — the marker was visible when tapped, but the
+          // card appearing could still newly cover it. Uses the
+          // CSS-defined 60% cap directly rather than measuring the
+          // card's actual rendered height, since reading that
+          // immediately after these DOM changes would race the CSS
+          // transition and could catch a stale/mid-animation value.
+          map.easeTo({
+            center: entry.feature.geometry.coordinates,
+            padding: { top: 0, bottom: map.getContainer().clientHeight * 0.6, left: 0, right: 0 },
+            duration: 300
+          });
         } else {
           entry.marker.togglePopup();
         }
@@ -666,27 +717,52 @@
       });
 
       watchLabelCollisions(map, entries);
-      map.addControl(createSearchControl(map, entries, showGroupDetail), "top-left");
 
-      // Added after the search control so it stacks directly below it in
-      // the top-left corner. Only shown while the sidebar is hidden.
+      // Checked once at load time (not kept in sync on resize) — this is
+      // about which corner controls start in for whichever device the
+      // visitor is on, matching how showListByDefault(OnMobile) below is
+      // also decided once up front rather than as a live layout rule.
+      var startsOnMobile = window.matchMedia("(max-width: 767px)").matches;
+      // On mobile the map fills the whole embed and controls anchored to
+      // the top can end up under a thumb reaching up from the bottom of
+      // the screen (and crowd the map's own name near the top) — bottom
+      // matches where the list/card and its own controls already live.
+      var controlCorner = startsOnMobile ? "bottom-left" : "top-left";
+
+      var searchControl = createSearchControl(map, entries, showGroupDetail);
+      map.addControl(searchControl, controlCorner);
+
+      // Added after the search control so it stacks directly next to it
+      // in the same corner. Only shown while the sidebar is hidden.
       var showListControl = createShowListControl(function () {
         showGroupList();
         setSidebarVisible(true);
       });
-      map.addControl(showListControl, "top-left");
+      map.addControl(showListControl, controlCorner);
 
       function setSidebarVisible(visible) {
         layout.sidebar.classList.toggle("is-hidden", !visible);
         showListControl.element.style.display = visible ? "none" : "";
+        // On mobile, the list/card overlays the bottom of the map — and
+        // now that the search box lives there too (see controlCorner
+        // above), it would otherwise sit hidden underneath whichever of
+        // those is showing. Desktop never hides it: the sidebar sits
+        // beside the map there, so nothing ever covers it.
+        if (startsOnMobile) {
+          searchControl.element.style.display = visible ? "none" : "";
+        }
         animateMapResize(map, 260);
       }
 
       // Set directly (no animation) for the starting state — the resize
       // loop is for user-triggered toggles after the map already has a
       // settled size, not the very first layout.
-      layout.sidebar.classList.toggle("is-hidden", !opts.showListByDefault);
-      showListControl.element.style.display = opts.showListByDefault ? "none" : "";
+      var startVisible = startsOnMobile ? opts.showListByDefaultOnMobile : opts.showListByDefault;
+      layout.sidebar.classList.toggle("is-hidden", !startVisible);
+      showListControl.element.style.display = startVisible ? "none" : "";
+      if (startsOnMobile) {
+        searchControl.element.style.display = startVisible ? "none" : "";
+      }
 
       layout.closeBtn.addEventListener("click", function () {
         setSidebarVisible(false);
